@@ -109,7 +109,6 @@
       "repo": "anomalyco/blood",
       "path": "docs/guide",
       "name": "Guide",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "The language guide, also in the terminal as `blood guide`."
     },
     {
@@ -117,7 +116,6 @@
       "repo": "anomalyco/blood",
       "path": "examples",
       "name": "Examples",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Starter programs from hello world to a CLI, plus C interop, EasyRacer and a streaming LLM gateway."
     },
     {
@@ -125,7 +123,6 @@
       "repo": "anomalyco/blood",
       "path": "skills/blood",
       "name": "Agent skill",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "The skill a coding agent reads to set up and write Blood."
     },
     {
@@ -143,7 +140,6 @@
       "repo": "anomalyco/blood",
       "path": "editors/textmate",
       "name": "VS Code",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Syntax highlighting and bracket and comment rules."
     },
     {
@@ -151,7 +147,6 @@
       "repo": "anomalyco/blood",
       "path": "editors/nvim",
       "name": "Neovim",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Filetype, indent and comment settings, Tree-sitter highlighting and the `blood lsp` language server."
     },
     {
@@ -159,7 +154,6 @@
       "repo": "anomalyco/blood",
       "path": "editors/zed",
       "name": "Zed",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Zed extension."
     },
     {
@@ -167,7 +161,6 @@
       "repo": "anomalyco/blood",
       "path": "editors/sublime",
       "name": "Sublime Text",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Syntax highlighting."
     },
     {
@@ -175,7 +168,6 @@
       "repo": "anomalyco/blood",
       "path": "pkg/ui",
       "name": "ui",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Native windows drawn on the GPU, with controls, layout, text and animation; `ui.web` for the browser."
     },
     {
@@ -183,7 +175,6 @@
       "repo": "anomalyco/blood",
       "path": "pkg/sql",
       "name": "sql",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Maps query results to structs, over `bsqlite` (SQLite written in Blood) or the PostgreSQL client `pg`."
     },
     {
@@ -191,7 +182,6 @@
       "repo": "anomalyco/blood",
       "path": "pkg/http",
       "name": "http",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "HTTP client and server with WebSockets. Its TLS is unaudited pre-alpha."
     },
     {
@@ -199,7 +189,6 @@
       "repo": "anomalyco/blood",
       "path": "pkg/mcp",
       "name": "mcp",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Model Context Protocol server core over `jsonrpc`, with a stdio transport."
     },
     {
@@ -207,7 +196,6 @@
       "repo": "anomalyco/blood",
       "path": "pkg/verify",
       "name": "verify",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Model checking: test a condition in every reachable state of a finite model."
     },
     {
@@ -215,7 +203,6 @@
       "repo": "anomalyco/blood",
       "path": "pkg/tui",
       "name": "tui",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Terminal UI toolkit on `terminal`, with no C sources."
     },
     {
@@ -223,7 +210,6 @@
       "repo": "anomalyco/blood",
       "path": "apps/bgrep",
       "name": "bgrep",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Search files with ripgrep's flags and output, `.gitignore` aware."
     },
     {
@@ -231,7 +217,6 @@
       "repo": "anomalyco/blood",
       "path": "apps/bfd",
       "name": "bfd",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "A fast, `fd`-compatible file finder."
     },
     {
@@ -239,7 +224,6 @@
       "repo": "anomalyco/blood",
       "path": "apps/bjq",
       "name": "bjq",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Run jq filters over JSON."
     },
     {
@@ -247,7 +231,6 @@
       "repo": "anomalyco/blood",
       "path": "apps/bbat",
       "name": "bbat",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "`cat` with syntax highlighting for 24 languages, git marks and a pager, behind `bat`'s command line."
     },
     {
@@ -255,7 +238,6 @@
       "repo": "anomalyco/blood",
       "path": "apps/bdu",
       "name": "bdu",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Interactive and scriptable disk usage analyzer."
     },
     {
@@ -263,7 +245,6 @@
       "repo": "anomalyco/blood",
       "path": "apps/bterm",
       "name": "bterm",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "A terminal emulator in native `ui` windows."
     },
     {
@@ -271,7 +252,6 @@
       "repo": "anomalyco/blood",
       "path": "apps/blood-tools",
       "name": "blood-tools",
-      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Installs shims or aliases so `rg`, `fd`, `du`, `jq` and `awk` run the Blood versions."
     },
     {
