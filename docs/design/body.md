@@ -86,7 +86,8 @@ Model space is BodyParts3D's own, as `scene` defines it. Run:
   dpr, max_faces) -> Stats` · `render.upload(mut web.GpuBuf, model)` once, then `render.frame(mut web.GpuBuf, model, flow,
   blood, view, dpr) -> Stats`. Upload again after a lost GL context or a new model.
 - **WebGL2 has no depth buffer.** `blood-gpu.js` v4 asks for `depth: false` and has no depth-test op, so the GPU view is an
-  X-ray (front faces, translucent, meshes far to near). Faces inside one concave mesh can overlap in the wrong order.
+  deliberate X-ray (front faces, translucent, painted by layer from a faint skeleton to the
+  heart, far to near within a layer; opacity by layer id in `render/gl.blood xray_of`). Faces inside one concave mesh can overlap in the wrong order.
   Exact hidden surfaces need a depth op upstream in blood-web, or a CPU sort per view: an (agy) follow-up.
 - **Check it in a browser:** `bun site/scripts/render-shots.ts` (all four back ends on the fixtures).
 
