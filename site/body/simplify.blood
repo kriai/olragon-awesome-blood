@@ -1,0 +1,309 @@
+/// Simplification by edge collapse with quadric error metrics (Garland and Heckbert): each vertex
+/// carries the squared distance to the planes of its faces, the cheapest edge goes first, and its two
+/// ends become the point that stays closest to those planes.
+namespace awesome_blood.body
+
+/// The ten distinct numbers of a symmetric 4x4 matrix: aa ab ac ad bb bc bd cc cd dd.
+priv struct Quadric { m: [f64; 10] }
+
+priv fn Quadric.zero() -> Quadric { Quadric { m: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] } }
+
+/// Adds the plane with unit normal `n` through `p`, `weight` times.
+priv fn Quadric.add_plane(mut q: Quadric, n: [f64; 3], p: [f64; 3], weight: f64) {
+    let d = -dot(n, p)
+    let v: [f64; 4] = [n[0u64], n[1u64], n[2u64], d]
+    let at: u64 = 0u64
+    for r in 0..4u64 {
+        for c in r..4u64 {
+            q.m[at] += weight * v[r] * v[c]
+            at += 1u64
+        }
+    }
+}
+
+priv fn Quadric.add(mut q: Quadric, o: Quadric) {
+    for k in 0..10u64 { q.m[k] += o.m[k] }
+}
+
+priv fn Quadric.error(q: Quadric, p: [f64; 3]) -> f64 {
+    let x = p[0u64]
+    let y = p[1u64]
+    let z = p[2u64]
+    let e = q.m[0u64] * x * x + q.m[4u64] * y * y + q.m[7u64] * z * z + q.m[9u64] +
+        2.0 * (q.m[1u64] * x * y + q.m[2u64] * x * z + q.m[5u64] * y * z + q.m[3u64] * x + q.m[6u64] * y + q.m[8u64] * z)
+    std.f64.max(e, 0.0)
+}
+
+priv fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] { [a[0u64] - b[0u64], a[1u64] - b[1u64], a[2u64] - b[2u64]] }
+
+priv fn dot(a: [f64; 3], b: [f64; 3]) -> f64 { a[0u64] * b[0u64] + a[1u64] * b[1u64] + a[2u64] * b[2u64] }
+
+priv fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[1u64] * b[2u64] - a[2u64] * b[1u64], a[2u64] * b[0u64] - a[0u64] * b[2u64], a[0u64] * b[1u64] - a[1u64] * b[0u64]]
+}
+
+priv fn length(a: [f64; 3]) -> f64 { std.f64.sqrt(dot(a, a)) }
+
+/// The point where the error is least, when the three equations have a steady answer.
+priv fn Quadric.best(q: Quadric) -> Option<[f64; 3]> {
+    let r0: [f64; 3] = [q.m[0u64], q.m[1u64], q.m[2u64]]
+    let r1: [f64; 3] = [q.m[1u64], q.m[4u64], q.m[5u64]]
+    let r2: [f64; 3] = [q.m[2u64], q.m[5u64], q.m[7u64]]
+    let c0 = cross(r1, r2)
+    let det = dot(r0, c0)
+    let trace = q.m[0u64] + q.m[4u64] + q.m[7u64]
+    // Near zero next to the size of the matrix: a flat patch or a ridge, with a line of answers.
+    if std.f64.abs(det) <= 0.001 * trace * trace * trace / 27.0 { return .None }
+    let c1 = cross(r2, r0)
+    let c2 = cross(r0, r1)
+    let b: [f64; 3] = [-q.m[3u64], -q.m[6u64], -q.m[8u64]]
+    .Some([
+        (c0[0u64] * b[0u64] + c1[0u64] * b[1u64] + c2[0u64] * b[2u64]) / det,
+        (c0[1u64] * b[0u64] + c1[1u64] * b[1u64] + c2[1u64] * b[2u64]) / det,
+        (c0[2u64] * b[0u64] + c1[2u64] * b[1u64] + c2[2u64] * b[2u64]) / det,
+    ])
+}
+
+/// An edge waiting to be collapsed. The order of the fields is the order of the queue: the cost (the
+/// bits of a number that is never negative sort as the number does), then the vertices, so that
+/// equal costs are always taken in the same order.
+@derive(Copy, Eq, Ord)
+priv struct Candidate {
+    cost: u64
+    a: u32
+    b: u32
+    /// How often each end had changed when the cost was worked out.
+    a_age: u32
+    b_age: u32
+}
+
+priv struct Work {
+    points: Vec<[f64; 3]>
+    quadrics: Vec<Quadric>
+    ages: Vec<u32>
+    faces: Vec<[u32; 3]>
+    live: Vec<bool>
+    of: Vec<Vec<u32>>
+    left: u64
+    queue: std.BinaryHeap<std.Reverse<Candidate>>
+}
+
+priv fn has(f: [u32; 3], v: u32) -> bool { f[0u64] == v || f[1u64] == v || f[2u64] == v }
+
+/// The area-weighted normal of a face with these corners.
+priv fn normal_of(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> [f64; 3] { cross(sub(b, a), sub(c, a)) }
+
+/// The other vertices of the faces around `v`, each once, in the order met.
+priv fn Work.around(w: Work, v: u32) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for f in w.of[v.to_u64()] {
+        let face = w.faces[f.to_u64()]
+        for k in 0..3u64 {
+            let x = face[k]
+            if x != v && !out.contains(x) { out.push(x) }
+        }
+    }
+    out
+}
+
+/// Where the edge `a b` would collapse to, and what that costs.
+priv fn Work.target(w: Work, a: u32, b: u32) -> ([f64; 3], f64) {
+    let q = w.quadrics[a.to_u64()]
+    q.add(w.quadrics[b.to_u64()])
+    let pa = w.points[a.to_u64()]
+    let pb = w.points[b.to_u64()]
+    if q.best() is .Some(p) {
+        // An answer far from the edge comes from planes that barely cross: not trusted.
+        let mid: [f64; 3] = [(pa[0u64] + pb[0u64]) / 2.0, (pa[1u64] + pb[1u64]) / 2.0, (pa[2u64] + pb[2u64]) / 2.0]
+        if length(sub(p, mid)) <= length(sub(pb, pa)) { return (p, q.error(p)) }
+    }
+    let ea = q.error(pa)
+    let eb = q.error(pb)
+    if ea <= eb { (pa, ea) } else { (pb, eb) }
+}
+
+priv fn Work.offer(mut w: Work, x: u32, y: u32) {
+    let a = std.num.min(x, y)
+    let b = std.num.max(x, y)
+    let (_p, cost) = w.target(a, b)
+    let next = Candidate { cost: std.f64.to_bits(cost), a, b, a_age: w.ages[a.to_u64()], b_age: w.ages[b.to_u64()] }
+    w.queue.push(std.Reverse { value: next })
+}
+
+/// Whether moving the faces of `v` that do not touch `other` to `p` turns none of them over.
+priv fn Work.keeps_facing(w: Work, v: u32, other: u32, p: [f64; 3]) -> bool {
+    for f in w.of[v.to_u64()] {
+        let face = w.faces[f.to_u64()]
+        if has(face, other) { continue }
+        let now: [[f64; 3]; 3] = [w.points[face[0u64].to_u64()], w.points[face[1u64].to_u64()], w.points[face[2u64].to_u64()]]
+        let then: [[f64; 3]; 3] = now
+        for k in 0..3u64 {
+            if face[k] == v { then[k] = p }
+        }
+        let n0 = normal_of(now[0u64], now[1u64], now[2u64])
+        let n1 = normal_of(then[0u64], then[1u64], then[2u64])
+        if dot(n0, n1) <= 0.2 * length(n0) * length(n1) { return false }
+    }
+    true
+}
+
+/// Collapses `b` into `a` unless that would fold the surface. `strict` also keeps its topology: the
+/// ends may share no neighbour but the tips of the faces on the edge, and a tetrahedron stays one.
+priv fn Work.collapse(mut w: Work, a: u32, b: u32, strict: bool) {
+    let shared: u64 = 0u64
+    for f in w.of[a.to_u64()] {
+        if has(w.faces[f.to_u64()], b) { shared += 1u64 }
+    }
+    if shared == 0u64 { return }
+    if strict {
+        let near_a = w.around(a)
+        let common: u64 = 0u64
+        for x in w.around(b) {
+            if near_a.contains(x) { common += 1u64 }
+        }
+        if common != shared { return }
+        if shared == 2u64 && w.of[a.to_u64()].len() == 3u64 && w.of[b.to_u64()].len() == 3u64 { return }
+    }
+    let (p, _cost) = w.target(a, b)
+    if !w.keeps_facing(a, b, p) || !w.keeps_facing(b, a, p) { return }
+
+    let moving = w.of[b.to_u64()].clone()
+    w.of[b.to_u64()].clear()
+    for f in moving {
+        let face = w.faces[f.to_u64()]
+        if has(face, a) {
+            w.live[f.to_u64()] = false
+            w.left -= 1u64
+            for k in 0..3u64 {
+                let x = face[k]
+                if x != b { drop_face(mut w.of[x.to_u64()], f) }
+            }
+        } else {
+            for k in 0..3u64 {
+                if face[k] == b { w.faces[f.to_u64()][k] = a }
+            }
+            w.of[a.to_u64()].push(f)
+        }
+    }
+    w.points[a.to_u64()] = p
+    let q = w.quadrics[b.to_u64()]
+    w.quadrics[a.to_u64()].add(q)
+    w.ages[a.to_u64()] += 1u32
+    w.ages[b.to_u64()] += 1u32
+    for x in w.around(a) { w.offer(a, x) }
+}
+
+priv fn drop_face(mut faces: Vec<u32>, f: u32) {
+    let kept: Vec<u32> = []
+    for x in faces {
+        if x != f { kept.push(x) }
+    }
+    faces = move kept
+}
+
+/// Planes, faces around each vertex, and a wall along every open edge so that a rim does not shrink.
+priv fn Work.from(s: Surface) -> Work {
+    let w = Work {
+        points: [], quadrics: [], ages: [], faces: [], live: [], of: [], left: s.triangle_count(),
+        queue: std.BinaryHeap.new<std.Reverse<Candidate>>(),
+    }
+    for p in s.points {
+        w.points.push([p[0u64].to_f64(), p[1u64].to_f64(), p[2u64].to_f64()])
+        w.quadrics.push(Quadric.zero())
+        w.ages.push(0u32)
+        w.of.push([])
+    }
+    for t in 0..s.triangle_count() {
+        let face: [u32; 3] = [s.tris[t * 3u64], s.tris[t * 3u64 + 1u64], s.tris[t * 3u64 + 2u64]]
+        let p0 = w.points[face[0u64].to_u64()]
+        let n = normal_of(p0, w.points[face[1u64].to_u64()], w.points[face[2u64].to_u64()])
+        let area = length(n)
+        for k in 0..3u64 {
+            let v = face[k].to_u64()
+            w.of[v].push(t.to_u32())
+            if area > 0.0 {
+                w.quadrics[v].add_plane([n[0u64] / area, n[1u64] / area, n[2u64] / area], p0, area / 2.0)
+            }
+        }
+        w.faces.push(face)
+        w.live.push(true)
+    }
+    for t in 0..w.faces.len() {
+        let face = w.faces[t]
+        for k in 0..3u64 {
+            let a = face[k]
+            let b = face[(k + 1u64) % 3u64]
+            let on: u64 = 0u64
+            for f in w.of[a.to_u64()] {
+                if has(w.faces[f.to_u64()], b) { on += 1u64 }
+            }
+            if on != 1u64 { continue }
+            let pa = w.points[a.to_u64()]
+            let edge = sub(w.points[b.to_u64()], pa)
+            let n = normal_of(w.points[face[0u64].to_u64()], w.points[face[1u64].to_u64()], w.points[face[2u64].to_u64()])
+            let wall = cross(edge, n)
+            let size = length(wall)
+            if size <= 0.0 { continue }
+            let unit: [f64; 3] = [wall[0u64] / size, wall[1u64] / size, wall[2u64] / size]
+            let weight = dot(edge, edge) * 50.0
+            w.quadrics[a.to_u64()].add_plane(unit, pa, weight)
+            w.quadrics[b.to_u64()].add_plane(unit, pa, weight)
+        }
+    }
+    w
+}
+
+priv fn Work.run(mut w: Work, budget: u64, strict: bool) {
+    w.queue = std.BinaryHeap.new<std.Reverse<Candidate>>()
+    for f in 0..w.faces.len() {
+        if !w.live[f] { continue }
+        for k in 0..3u64 {
+            let a = w.faces[f][k]
+            let b = w.faces[f][(k + 1u64) % 3u64]
+            // Each inner edge is met twice, once each way; an open one may be met only the other way.
+            if a < b || w.open(a, b) { w.offer(a, b) }
+        }
+    }
+    while w.left > budget {
+        let .Some(top) = w.queue.pop() else { break }
+        let c = top.value
+        if w.ages[c.a.to_u64()] != c.a_age || w.ages[c.b.to_u64()] != c.b_age { continue }
+        w.collapse(c.a, c.b, strict)
+    }
+}
+
+priv fn Work.open(w: Work, a: u32, b: u32) -> bool {
+    let on: u64 = 0u64
+    for f in w.of[a.to_u64()] {
+        if has(w.faces[f.to_u64()], b) { on += 1u64 }
+    }
+    on == 1u64
+}
+
+/// What is left, with the vertices numbered in the order of first use.
+priv fn Work.surface(w: Work) -> Surface {
+    let renamed: Vec<u32> = Vec.filled<u32>(w.points.len(), std.u32.MAX)
+    let out = Surface { points: [], tris: [] }
+    for f in 0..w.faces.len() {
+        if !w.live[f] { continue }
+        for k in 0..3u64 {
+            let at = w.faces[f][k].to_u64()
+            if renamed[at] == std.u32.MAX {
+                renamed[at] = out.points.len().to_u32()
+                let p = w.points[at]
+                out.points.push([p[0u64].to_f32(), p[1u64].to_f32(), p[2u64].to_f32()])
+            }
+            out.tris.push(renamed[at])
+        }
+    }
+    out
+}
+
+/// `s` with at most `budget` triangles, as near its shape as collapses allow. A surface that cannot
+/// get there without changing topology (small closed pieces, tangled faces) then may change it.
+pub fn simplify(s: Surface, budget: u64) -> Surface {
+    let w = Work.from(s)
+    w.run(budget, true)
+    if w.left > budget { w.run(budget, false) }
+    w.surface()
+}

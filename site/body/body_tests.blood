@@ -66,14 +66,61 @@ test "a coarse grid drops what collapses and what repeats, and keeps the winding
     }
 }
 
-test "the fitted grid holds the triangle budget" {
-    let parts: Vec<Vec<[f32; 3]>> = []
-    parts.push(sheet(40u64))
-    parts.push(sheet(20u64))
-    let cell = fit_cell(parts, 500u64)
-    let total = cluster(parts[0u64], cell).triangle_count() + cluster(parts[1u64], cell).triangle_count()
-    assert total <= 500u64
-    assert total > 100u64
+/// The z of every point, which a flat sheet keeps at nothing.
+priv fn flat(s: Surface) -> bool {
+    for p in s.points {
+        if std.f32.abs(p[2u64]) > 0.001 { return false }
+    }
+    true
+}
+
+test "simplifying a sheet reaches the budget and keeps its outline and facing" {
+    let s = simplify(cluster(sheet(10u64), WELD_MM), 20u64)
+    assert s.triangle_count() <= 20u64
+    assert flat(s)
+    assert std.f64.abs(s.area() - 10000.0) < 1.0
+    for t in 0..s.triangle_count() {
+        let a = s.points[s.tris[t * 3u64].to_u64()]
+        let b = s.points[s.tris[t * 3u64 + 1u64].to_u64()]
+        let c = s.points[s.tris[t * 3u64 + 2u64].to_u64()]
+        assert (b[0u64] - a[0u64]) * (c[1u64] - a[1u64]) - (b[1u64] - a[1u64]) * (c[0u64] - a[0u64]) > 0.0
+    }
+}
+
+priv fn tube() -> Surface {
+    let mesh = scene.tube_mesh("t", 0u8, 0u32, [0.0, 0.0, 0.0], 8.0, 200.0, 24u32, 20u32)
+    let corners: Vec<[f32; 3]> = []
+    for v in mesh.idx { corners.push(mesh.point(v.to_u64())) }
+    cluster(corners, WELD_MM)
+}
+
+test "a thin tube stays a tube: its length and width hold at a tenth of the triangles" {
+    let s = simplify(tube(), 96u64)
+    assert s.triangle_count() <= 96u64
+    let top: f32 = 0.0
+    for p in s.points {
+        top = std.f32.max(top, p[2u64])
+        let r = std.f32.sqrt(p[0u64] * p[0u64] + p[1u64] * p[1u64])
+        assert r > 6.0 && r < 10.5
+    }
+    assert top > 199.0
+}
+
+test "the same input gives the same surface" {
+    let a = simplify(tube(), 100u64)
+    let b = simplify(tube(), 100u64)
+    assert a.tris == b.tris
+    assert a.points == b.points
+}
+
+test "a budget is shared by area, within the floor and what each part has" {
+    let got = share([100.0, 300.0, 0.5], [1000u64, 1000u64, 1000u64], 400u64, 40u64)
+    assert got[2u64] == 40u64
+    assert got[1u64] == 270u64
+    assert got[0u64] == 90u64
+    let capped = share([1.0, 1.0], [10u64, 1000u64], 500u64, 40u64)
+    assert capped[0u64] == 10u64
+    assert capped[1u64] == 490u64
 }
 
 priv fn stand_ins() -> Landmarks {

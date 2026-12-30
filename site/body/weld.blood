@@ -1,5 +1,5 @@
-/// Welding and simplification in one pass: corners that fall in the same cube of a grid become one
-/// vertex at their mean, and a triangle that collapses, or repeats another, is dropped.
+/// Welding STL corners into shared points: corners that fall in the same cube of a fine grid become
+/// one vertex at their mean, and a triangle that collapses, or repeats another, is dropped.
 namespace awesome_blood.body
 
 /// A surface as shared points and three indices a triangle.
@@ -12,9 +12,8 @@ pub fn Surface.triangle_count(s: Surface) -> u64 { s.tris.len() / 3u64 }
 
 /// Grid coordinates are offset to stay positive: the body is within 4 m of its origin.
 priv const OFFSET: f32 = 4000.0
-/// The finest and the coarsest grid the search tries, in millimetres.
-priv const FINEST: f32 = 0.05
-priv const COARSEST: f32 = 120.0
+/// Corners closer than this grid are one point, in millimetres.
+pub const WELD_MM: f32 = 0.02
 
 priv fn cell_key(p: [f32; 3], cell: f32) -> u64 {
     let key: u64 = 0u64
@@ -102,16 +101,3 @@ pub fn cluster(corners: [[f32; 3]], cell: f32) -> Surface {
     Surface { points: move points, tris: move tris }
 }
 
-/// The finest grid, one for all of `parts`, on which they hold at most `budget` triangles together.
-pub fn fit_cell(parts: [Vec<[f32; 3]>], budget: u64) -> f32 {
-    let lo = FINEST
-    let hi = COARSEST
-    // The count falls as the grid widens, so halve the range on a log scale.
-    for _i in 0..14u64 {
-        let mid = std.f32.sqrt(lo * hi)
-        let total: u64 = 0u64
-        for corners in parts { total += cluster(corners, mid).triangle_count() }
-        if total > budget { lo = mid } else { hi = mid }
-    }
-    hi
-}

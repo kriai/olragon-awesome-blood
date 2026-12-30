@@ -1,12 +1,14 @@
 {
  "source": "https://raw.githubusercontent.com/Kevin-Mattheus-Moerman/BodyParts3D/main/assets/BodyParts3D_data/stl/",
+ "coarse": 7900,
+ "coarse_min": 100,
  "layers": [
-  {"id":"skeleton","name":"Skeleton","fine":70000,"coarse":4400},
-  {"id":"brain","name":"Brain","fine":24000,"coarse":1100},
-  {"id":"heart","name":"Heart","fine":18000,"coarse":800},
-  {"id":"lungs","name":"Lungs","fine":14000,"coarse":600},
-  {"id":"arteries","name":"Arteries","fine":14000,"coarse":600},
-  {"id":"veins","name":"Veins","fine":9000,"coarse":400}
+  {"id":"skeleton","name":"Skeleton","fine":70000},
+  {"id":"brain","name":"Brain","fine":24000},
+  {"id":"heart","name":"Heart","fine":18000},
+  {"id":"lungs","name":"Lungs","fine":14000},
+  {"id":"arteries","name":"Arteries","fine":14000},
+  {"id":"veins","name":"Veins","fine":9000}
  ],
  "meshes": [
   {"name":"cerebrum","layer":"brain","rgb":"d9a7a0","ids":["BP49","BP50","BP51","FMA72653","FMA72654","FMA72655","FMA72656","FMA72661","FMA72662","FMA72665","FMA72666","FMA72667","FMA72668","FMA72669","FMA72670","FMA72685","FMA72686","FMA72687","FMA72688","FMA72689","FMA72690","FMA72701","FMA72702","FMA72705","FMA72706","FMA72717","FMA72718","FMA72800","FMA72801","FMA72804","FMA72805","FMA72975","FMA72976","FMA72977","FMA72978"]},

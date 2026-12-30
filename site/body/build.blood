@@ -5,9 +5,8 @@ namespace awesome_blood.body
 pub struct LayerSpec {
     pub id: str
     pub name: str
-    /// Triangle budgets of the two models.
+    /// The layer's triangle budget in the fine model.
     pub fine: u64
-    pub coarse: u64
 }
 
 @derive(std.Json)
@@ -29,6 +28,9 @@ pub struct LandmarkSpec {
 @derive(std.Json)
 pub struct Parts {
     pub source: str
+    /// The coarse model's budget for the whole body, and the fewest triangles a part keeps in it.
+    pub coarse: u64
+    pub coarse_min: u64
     pub layers: Vec<LayerSpec>
     pub meshes: Vec<MeshSpec>
     pub landmarks: Vec<LandmarkSpec>
@@ -67,28 +69,56 @@ priv fn corners_of(folder: str, ids: [str]) -> Vec<[f32; 3]> needs { std.sys.Fs 
     corners
 }
 
-/// One model at one level of detail: every layer on its own grid, fitted to its triangle budget.
-priv fn model_of(parts: Parts, soups: [Vec<[f32; 3]>], coarse: bool) -> scene.Model needs { std.sys.Stdio } fails { Failed } {
+/// The fewest triangles a part keeps in the fine model.
+priv const FINE_MIN: u64 = 400u64
+
+/// Every part welded and simplified to its layer's budget, split within the layer by surface area.
+priv fn fine_surfaces(parts: Parts, stl: str) -> Vec<Surface> needs { std.sys.Fs } fails { Failed } {
+    let out: Vec<Surface> = []
+    for _m in parts.meshes { out.push(Surface { points: [], tris: [] }) }
+    for layer in parts.layers {
+        let which: Vec<u64> = []
+        let welded: Vec<Surface> = []
+        let areas: Vec<f64> = []
+        let counts: Vec<u64> = []
+        for m in 0..parts.meshes.len() {
+            if parts.meshes[m].layer != layer.id { continue }
+            let surface = cluster(corners_of(stl, parts.meshes[m].ids)?, WELD_MM)
+            which.push(m)
+            areas.push(surface.area())
+            counts.push(surface.triangle_count())
+            welded.push(move surface)
+        }
+        let budgets = share(areas, counts, layer.fine, FINE_MIN)
+        for k in 0..which.len() { out[which[k]] = simplify(welded[k], budgets[k]) }
+    }
+    out
+}
+
+/// The coarse model is simplified from the fine one: one budget for the body, split by surface area.
+priv fn coarse_surfaces(parts: Parts, fine: [Surface]) -> Vec<Surface> {
+    let areas: Vec<f64> = []
+    let counts: Vec<u64> = []
+    for s in fine {
+        areas.push(s.area())
+        counts.push(s.triangle_count())
+    }
+    let budgets = share(areas, counts, parts.coarse, parts.coarse_min)
+    let out: Vec<Surface> = []
+    for i in 0..fine.len() { out.push(simplify(fine[i], budgets[i])) }
+    out
+}
+
+priv fn model_of(parts: Parts, surfaces: [Surface]) -> scene.Model needs { std.sys.Stdio } fails { Failed } {
     let model = scene.Model { meshes: [], layers: [] }
     for l in 0..parts.layers.len() {
         let spec = parts.layers[l]
         model.layers.push(scene.Layer { id: l.to_u8(), name: spec.name.clone(), on: true })
-        let of_layer: Vec<Vec<[f32; 3]>> = []
-        let which: Vec<u64> = []
         for m in 0..parts.meshes.len() {
-            if parts.meshes[m].layer == spec.id {
-                of_layer.push(soups[m].clone())
-                which.push(m)
-            }
-        }
-        let budget = if coarse { spec.coarse } else { spec.fine }
-        let cell = fit_cell(of_layer, budget)
-        for k in 0..which.len() {
-            let mesh = parts.meshes[which[k]]
-            let surface = cluster(of_layer[k], cell)
-            std.sys.Stdio.eprintln("  ${spec.id}/${mesh.name}: ${of_layer[k].len() / 3u64} -> ${surface.triangle_count()} triangles (grid ${cell} mm)")
-            if surface.triangle_count() == 0u64 { continue }
-            model.meshes.push(scene.Mesh.from_points(mesh.name, l.to_u8(), parse_rgb(mesh.rgb)?, surface.points, surface.tris))
+            let mesh = parts.meshes[m]
+            if mesh.layer != spec.id || surfaces[m].triangle_count() == 0u64 { continue }
+            std.sys.Stdio.eprintln("  ${spec.id}/${mesh.name}: ${surfaces[m].triangle_count()} triangles")
+            model.meshes.push(scene.Mesh.from_points(mesh.name, l.to_u8(), parse_rgb(mesh.rgb)?, surfaces[m].points, surfaces[m].tris))
         }
     }
     model
@@ -119,20 +149,20 @@ pub fn run(parts_path: str, stl: str, out: str) needs { std.sys.Fs, std.sys.Stdi
     let made = try { std.sys.Fs.make_dir_all(out)? }
     if made.is_err() { fail Failed { what: "cannot make ${out}" } }
 
-    let soups: Vec<Vec<[f32; 3]>> = []
-    for m in parts.meshes { soups.push(corners_of(stl, m.ids)?) }
-
     let landmarks = Landmarks.new()
     for l in parts.landmarks { landmarks.parts.insert(l.name.clone(), corners_of(stl, l.ids)?) }
     let built = try { build_flow(landmarks)? }
     let .Ok(flow) = move built else { fail Failed { what: "a landmark of the circulation is missing from ${parts_path}" } }
     save("${out}/flow.json", std.bytes.of_str(std.json.encode<scene.Flow>(flow)))?
 
-    for coarse in [false, true] {
-        let name = if coarse { "coarse" } else { "fine" }
-        std.sys.Stdio.eprintln("${name}:")
-        let model = model_of(parts, soups, coarse)?
-        std.sys.Stdio.eprintln("${name}: ${model.triangle_count()} triangles")
-        save("${out}/body-${name}.bmesh", scene.encode_bmesh(model))?
-    }
+    let fine = fine_surfaces(parts, stl)?
+    write_model(parts, fine, "${out}/body-fine.bmesh")?
+    write_model(parts, coarse_surfaces(parts, fine), "${out}/body-coarse.bmesh")?
+}
+
+priv fn write_model(parts: Parts, surfaces: [Surface], path: str) needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
+    std.sys.Stdio.eprintln("${path}:")
+    let model = model_of(parts, surfaces)?
+    std.sys.Stdio.eprintln("${path}: ${model.triangle_count()} triangles")
+    save(path, scene.encode_bmesh(model))?
 }
