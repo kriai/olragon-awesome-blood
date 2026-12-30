@@ -1,0 +1,31 @@
+/// `awesome-blood-body`: reads the parts named in `parts.json` and writes the two models and the
+/// circulation graph.
+///   blood run --release awesome_blood.body.convert.main -- --stl /Volumes/DATA/body3d/bodyparts3d
+namespace awesome_blood.body.convert
+
+@derive(cli.Command)
+pub struct Args {
+    @cli.Command(long: "parts", help: "The part list", default: "body/parts.json")
+    pub parts: str
+    @cli.Command(long: "stl", help: "Folder of BodyParts3D STL files", default: "/Volumes/DATA/body3d/bodyparts3d")
+    pub stl: str
+    @cli.Command(long: "out", help: "Where the models go", default: "public/body")
+    pub out: str
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = cli.parse_self<Args>() catch {
+            usage =>  return cli.report(move usage),
+        }
+        try {
+            awesome_blood.body.run(args.parts, args.stl, args.out)?
+        } catch {
+            awesome_blood.body.Failed { what } => {
+                std.sys.Stdio.eprintln("awesome-blood-body: ${what}")
+                return 1u8
+            },
+        }
+        0u8
+    }
+}

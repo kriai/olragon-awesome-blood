@@ -1,0 +1,138 @@
+/// From the part list and the STL folder to the files the page serves.
+namespace awesome_blood.body
+
+@derive(std.Json)
+pub struct LayerSpec {
+    pub id: str
+    pub name: str
+    /// Triangle budgets of the two models.
+    pub fine: u64
+    pub coarse: u64
+}
+
+@derive(std.Json)
+pub struct MeshSpec {
+    pub name: str
+    pub layer: str
+    /// Six hex digits.
+    pub rgb: str
+    pub ids: Vec<str>
+}
+
+@derive(std.Json)
+pub struct LandmarkSpec {
+    pub name: str
+    pub ids: Vec<str>
+}
+
+/// `parts.json`.
+@derive(std.Json)
+pub struct Parts {
+    pub source: str
+    pub layers: Vec<LayerSpec>
+    pub meshes: Vec<MeshSpec>
+    pub landmarks: Vec<LandmarkSpec>
+}
+
+/// What stopped the conversion, in words.
+pub struct Failed { pub what: str }
+
+/// Six hex digits as 0xRRGGBB.
+pub fn parse_rgb(s: str) -> u32 fails { Failed } {
+    if s.len() != 6u64 { fail Failed { what: "colour ${s} is not six hex digits" } }
+    let v: u32 = 0u32
+    for i in 0..6u64 {
+        let c = s.byte(i)
+        let d = if c >= '0' && c <= '9' {
+            c - '0'
+        } else if c >= 'a' && c <= 'f' {
+            c - 'a' + 10u8
+        } else {
+            fail Failed { what: "colour ${s} is not six hex digits" }
+        }
+        v = v * 16u32 + d.to_u32()
+    }
+    v
+}
+
+priv fn corners_of(folder: str, ids: [str]) -> Vec<[f32; 3]> needs { std.sys.Fs } fails { Failed } {
+    let corners: Vec<[f32; 3]> = []
+    for id in ids {
+        let path = "${folder}/${id}.stl"
+        let read = try { std.sys.Fs.read(path)? }
+        let .Ok(data) = move read else { fail Failed { what: "cannot read ${path}" } }
+        let parsed = try { read_stl(data, mut corners)? }
+        if parsed.is_err() { fail Failed { what: "${path} is not a whole binary STL" } }
+    }
+    corners
+}
+
+/// One model at one level of detail: every layer on its own grid, fitted to its triangle budget.
+priv fn model_of(parts: Parts, soups: [Vec<[f32; 3]>], coarse: bool) -> scene.Model needs { std.sys.Stdio } fails { Failed } {
+    let model = scene.Model { meshes: [], layers: [] }
+    for l in 0..parts.layers.len() {
+        let spec = parts.layers[l]
+        model.layers.push(scene.Layer { id: l.to_u8(), name: spec.name.clone(), on: true })
+        let of_layer: Vec<Vec<[f32; 3]>> = []
+        let which: Vec<u64> = []
+        for m in 0..parts.meshes.len() {
+            if parts.meshes[m].layer == spec.id {
+                of_layer.push(soups[m].clone())
+                which.push(m)
+            }
+        }
+        let budget = if coarse { spec.coarse } else { spec.fine }
+        let cell = fit_cell(of_layer, budget)
+        for k in 0..which.len() {
+            let mesh = parts.meshes[which[k]]
+            let surface = cluster(of_layer[k], cell)
+            std.sys.Stdio.eprintln("  ${spec.id}/${mesh.name}: ${of_layer[k].len() / 3u64} -> ${surface.triangle_count()} triangles (grid ${cell} mm)")
+            if surface.triangle_count() == 0u64 { continue }
+            model.meshes.push(scene.Mesh.from_points(mesh.name, l.to_u8(), parse_rgb(mesh.rgb)?, surface.points, surface.tris))
+        }
+    }
+    model
+}
+
+priv fn save(path: str, data: Vec<u8>) needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
+    let size = data.len()
+    let written = try { std.sys.Fs.write(path, data)? }
+    if written.is_err() { fail Failed { what: "cannot write ${path}" } }
+    std.sys.Stdio.eprintln("${path}: ${size} bytes")
+}
+
+/// The part list, read and parsed.
+pub fn read_parts(path: str) -> Parts needs { std.sys.Fs } fails { Failed } {
+    let .Some(text) = text_of(path) else { fail Failed { what: "cannot read ${path}" } }
+    let parsed = try { std.json.decode<Parts>(text)? }
+    let .Ok(parts) = move parsed else { fail Failed { what: "${path} is not a part list" } }
+    parts
+}
+
+priv fn text_of(path: str) -> Option<str> needs { std.sys.Fs } {
+    let text: Option<str> = try { std.sys.Fs.read_text(path)? }
+    text
+}
+
+pub fn run(parts_path: str, stl: str, out: str) needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
+    let parts = read_parts(parts_path)?
+    let made = try { std.sys.Fs.make_dir_all(out)? }
+    if made.is_err() { fail Failed { what: "cannot make ${out}" } }
+
+    let soups: Vec<Vec<[f32; 3]>> = []
+    for m in parts.meshes { soups.push(corners_of(stl, m.ids)?) }
+
+    let landmarks = Landmarks.new()
+    for l in parts.landmarks { landmarks.parts.insert(l.name.clone(), corners_of(stl, l.ids)?) }
+    let built = try { build_flow(landmarks)? }
+    let .Ok(flow) = move built else { fail Failed { what: "a landmark of the circulation is missing from ${parts_path}" } }
+    save("${out}/flow.json", std.bytes.of_str(std.json.encode<scene.Flow>(flow)))?
+
+    for coarse in [false, true] {
+        let name = if coarse { "coarse" } else { "fine" }
+        std.sys.Stdio.eprintln("${name}:")
+        let model = model_of(parts, soups, coarse)?
+        std.sys.Stdio.eprintln("${name}: ${model.triangle_count()} triangles")
+        save("${out}/body-${name}.bmesh", scene.encode_bmesh(model))?
+    }
+}

@@ -1,0 +1,27 @@
+/// Binary STL: an 80 byte header, a triangle count, then 50 bytes a triangle (a normal, three
+/// corners and two bytes of attributes). Corners are kept as they are, in BodyParts3D's millimetres.
+namespace awesome_blood.body
+
+/// Why an STL file cannot be read.
+@derive(Copy, Eq, Show)
+pub enum BadStl { Short, Size }
+
+/// Appends the corners of every triangle of `data`, three per triangle.
+pub fn read_stl(data: [u8], mut corners: Vec<[f32; 3]>) fails { BadStl } {
+    let r = std.bytes.Reader.new(data)
+    if r.skip(80u64) is .None { fail BadStl.Short }
+    let .Some(count) = r.u32_le() else { fail BadStl.Short }
+    if data.len() != 84u64 + count.to_u64() * 50u64 { fail BadStl.Size }
+    for _i in 0..count {
+        let _normal = r.skip(12u64)
+        for _c in 0..3u64 {
+            let p: [f32; 3] = [0.0, 0.0, 0.0]
+            for k in 0..3u64 {
+                let .Some(bits) = r.u32_le() else { fail BadStl.Short }
+                p[k] = std.f32.from_bits(bits)
+            }
+            corners.push(p)
+        }
+        let _attribute = r.skip(2u64)
+    }
+}

@@ -1,0 +1,202 @@
+/// The circulation laid on the real anatomy: node positions come from the meshes of named parts, so
+/// the heart's chambers sit in the heart and the beds sit in their organs.
+namespace awesome_blood.body
+
+/// The corners of the parts the graph is measured from, by the names in `parts.json`.
+pub struct Landmarks {
+    pub parts: Map<str, Vec<[f32; 3]>>
+}
+
+/// A part the graph needs is not in the list.
+@derive(Eq, Show)
+pub struct NoLandmark { pub name: str }
+
+pub fn Landmarks.new() -> Landmarks { Landmarks { parts: Map.new<str, Vec<[f32; 3]>>() } }
+
+priv fn Landmarks.of(l: Landmarks, name: str) -> Vec<[f32; 3]> fails { NoLandmark } {
+    let .Some(points) = l.parts.lookup(name) else { fail NoLandmark { name: name.clone() } }
+    if points.is_empty() { fail NoLandmark { name: name.clone() } }
+    points
+}
+
+priv fn mean(points: [[f32; 3]]) -> [f32; 3] {
+    let sum: [f64; 3] = [0.0, 0.0, 0.0]
+    for p in points {
+        for k in 0..3u64 { sum[k] += p[k].to_f64() }
+    }
+    let n = std.num.max(points.len(), 1u64).to_f64()
+    [(sum[0u64] / n).to_f32(), (sum[1u64] / n).to_f32(), (sum[2u64] / n).to_f32()]
+}
+
+priv fn Landmarks.centre(l: Landmarks, name: str) -> [f32; 3] fails { NoLandmark } { mean(l.of(name)?) }
+
+/// The mean of the points in one tenth of a part's height: `at` 0.0 is its bottom, 1.0 its top.
+priv fn Landmarks.level(l: Landmarks, name: str, at: f32) -> [f32; 3] fails { NoLandmark } {
+    let points = l.of(name)?
+    let lo = points[0u64][2u64]
+    let hi = lo
+    for p in points {
+        lo = std.f32.min(lo, p[2u64])
+        hi = std.f32.max(hi, p[2u64])
+    }
+    let from = lo + (hi - lo) * std.f32.clamp(at - 0.05, 0.0, 0.9)
+    let to = from + (hi - lo) * 0.1
+    let near: Vec<[f32; 3]> = []
+    for p in points {
+        if p[2u64] >= from && p[2u64] <= to { near.push(p) }
+    }
+    mean(near)
+}
+
+/// The tip of the heart: its point furthest down, to the left and to the front.
+priv fn apex(points: [[f32; 3]]) -> [f32; 3] {
+    let best = points[0u64]
+    for p in points {
+        if p[0u64] - p[1u64] - p[2u64] > best[0u64] - best[1u64] - best[2u64] { best = p }
+    }
+    best
+}
+
+priv fn between(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    [a[0u64] + (b[0u64] - a[0u64]) * t, a[1u64] + (b[1u64] - a[1u64]) * t, a[2u64] + (b[2u64] - a[2u64]) * t]
+}
+
+priv fn moved(p: [f32; 3], dx: f32, dy: f32, dz: f32) -> [f32; 3] { [p[0u64] + dx, p[1u64] + dy, p[2u64] + dz] }
+
+priv fn node(mut f: scene.Flow, name: str, p: [f32; 3], kind: scene.NodeKind) -> u32 {
+    let id = f.nodes.len().to_u32() + 1u32
+    f.nodes.push(scene.Node { id, name: name.clone(), p, kind })
+    id
+}
+
+priv fn joint(mut f: scene.Flow, name: str, p: [f32; 3]) -> u32 { node(mut f, name, p, .Joint) }
+
+/// Vessels through `ids` in the direction of flow, all of one kind and radius.
+priv fn path(mut f: scene.Flow, ids: [u32], kind: scene.EdgeKind, r_mm: f32) {
+    for i in 1..ids.len() {
+        f.edges.push(scene.Edge { a: ids[i - 1u64], b: ids[i], kind, r_mm })
+    }
+}
+
+/// The whole loop: right heart, lungs, left heart, aorta, the beds, the veins and back.
+pub fn build_flow(l: Landmarks) -> scene.Flow fails { NoLandmark } {
+    let f = scene.Flow { nodes: [], edges: [] }
+
+    let tricuspid = l.centre("tricuspid")?
+    let mitral = l.centre("mitral")?
+    let tip = apex(l.of("heart")?)
+    let ra = node(mut f, "right atrium", between(l.level("svc", 0.0)?, l.level("ivc", 1.0)?, 0.5), .Chamber)
+    let rv = node(mut f, "right ventricle", moved(between(tricuspid, tip, 0.4), 0.0, -8.0, 0.0), .Chamber)
+    let la = node(mut f, "left atrium", between(mitral, l.centre("pulmonary_veins")?, 0.4), .Chamber)
+    let lv = node(mut f, "left ventricle", between(mitral, tip, 0.45), .Chamber)
+    path(mut f, [ra, rv], .Vein, 12.0)
+    path(mut f, [la, lv], .Artery, 12.0)
+
+    // Lung circuit.
+    let trunk = joint(mut f, "pulmonary trunk", l.level("pulmonary_valve", 0.8)?)
+    let lung_r = node(mut f, "right lung", l.centre("lung_r")?, .Lung)
+    let lung_l = node(mut f, "left lung", l.centre("lung_l")?, .Lung)
+    path(mut f, [rv, trunk], .Pulmonary, 13.0)
+    path(mut f, [trunk, lung_r, la], .Pulmonary, 9.0)
+    path(mut f, [trunk, lung_l, la], .Pulmonary, 9.0)
+
+    // Aorta: up, over the arch, down the spine to where it divides.
+    let root = joint(mut f, "aortic root", l.level("ascending", 0.0)?)
+    let rise = joint(mut f, "ascending aorta", l.level("ascending", 1.0)?)
+    let arch = joint(mut f, "aortic arch", l.level("arch", 1.0)?)
+    let chest = joint(mut f, "chest aorta", l.level("descending", 0.8)?)
+    let diaphragm = joint(mut f, "aorta at the diaphragm", l.level("descending", 0.45)?)
+    let renal = joint(mut f, "aorta at the kidneys", l.level("descending", 0.15)?)
+    let fork = joint(mut f, "aortic fork", l.level("descending", 0.0)?)
+    path(mut f, [lv, root, rise, arch], .Artery, 13.0)
+    path(mut f, [arch, chest, diaphragm, renal], .Artery, 11.0)
+    path(mut f, [renal, fork], .Artery, 9.0)
+
+    // The heart's own muscle.
+    let wall = node(mut f, "heart muscle", moved(tip, -20.0, -8.0, 25.0), .Bed)
+    path(mut f, [root, wall], .Artery, 2.5)
+    path(mut f, [wall, ra], .Vein, 3.0)
+
+    // Venae cavae, a joint where each branch comes in.
+    let svc = joint(mut f, "superior vena cava", l.level("svc", 0.9)?)
+    let ivc_top = joint(mut f, "vena cava at the liver", l.level("ivc", 0.8)?)
+    let ivc_renal = joint(mut f, "vena cava at the kidneys", l.level("ivc", 0.3)?)
+    let ivc_fork = joint(mut f, "venous fork", l.level("ivc", 0.0)?)
+    path(mut f, [svc, ra], .Vein, 11.0)
+    path(mut f, [ivc_fork, ivc_renal, ivc_top, ra], .Vein, 12.0)
+
+    // Head.
+    let head = l.centre("brain")?
+    let brain = node(mut f, "brain", head, .Bed)
+    let neck_l = joint(mut f, "left carotid", l.level("carotid_l", 1.0)?)
+    let neck_r = joint(mut f, "right carotid", l.level("carotid_r", 1.0)?)
+    let jugular_l = joint(mut f, "left jugular", l.level("jugular_l", 0.8)?)
+    let jugular_r = joint(mut f, "right jugular", l.level("jugular_r", 0.8)?)
+    path(mut f, [arch, neck_l, brain], .Artery, 4.0)
+    path(mut f, [arch, neck_r, brain], .Artery, 4.0)
+    path(mut f, [brain, jugular_l, svc], .Vein, 5.0)
+    path(mut f, [brain, jugular_r, svc], .Vein, 5.0)
+
+    // Belly.
+    let liver = node(mut f, "liver", l.centre("liver")?, .Bed)
+    let gut = node(mut f, "gut", l.centre("gut")?, .Bed)
+    path(mut f, [diaphragm, liver], .Artery, 3.5)
+    path(mut f, [diaphragm, gut], .Artery, 4.0)
+    path(mut f, [gut, liver], .Vein, 5.0)
+    path(mut f, [liver, ivc_top], .Vein, 6.0)
+    let kidney_l = node(mut f, "left kidney", l.centre("kidney_l")?, .Bed)
+    let kidney_r = node(mut f, "right kidney", l.centre("kidney_r")?, .Bed)
+    for kidney in [kidney_l, kidney_r] {
+        path(mut f, [renal, kidney], .Artery, 3.0)
+        path(mut f, [kidney, ivc_renal], .Vein, 3.5)
+    }
+
+    // Arms and legs.
+    arm(mut f, l, "left", "_l", arch, svc)?
+    arm(mut f, l, "right", "_r", arch, svc)?
+    leg(mut f, l, "left", "_l", fork, ivc_fork)?
+    leg(mut f, l, "right", "_r", fork, ivc_fork)?
+
+    f
+}
+
+priv fn arm(mut f: scene.Flow, l: Landmarks, side: str, suffix: str, from: u32, back: u32) fails { NoLandmark } {
+    let shoulder = l.level("humerus${suffix}", 0.95)?
+    let elbow = l.level("humerus${suffix}", 0.0)?
+    let forearm = l.centre("radius${suffix}")?
+    let under = l.centre("subclavian${suffix}")?
+    let a0 = joint(mut f, "${side} subclavian artery", under)
+    let a1 = joint(mut f, "${side} shoulder artery", shoulder)
+    let a2 = joint(mut f, "${side} elbow artery", elbow)
+    let bed = node(mut f, "${side} arm", forearm, .Bed)
+    let v2 = joint(mut f, "${side} elbow vein", moved(elbow, 0.0, 10.0, 0.0))
+    let v1 = joint(mut f, "${side} shoulder vein", moved(shoulder, 0.0, 12.0, -8.0))
+    path(mut f, [from, a0, a1, a2, bed], .Artery, 3.5)
+    path(mut f, [bed, v2, v1, back], .Vein, 4.0)
+}
+
+priv fn leg(mut f: scene.Flow, l: Landmarks, side: str, suffix: str, from: u32, back: u32) fails { NoLandmark } {
+    // Toward the middle of the body, where the big vessels of the leg run.
+    let inward: f32 = if suffix == "_l" { -1.0 } else { 1.0 }
+    let hip = l.level("iliac${suffix}", 0.0)?
+    let hip_vein = l.level("iliac_vein${suffix}", 0.0)?
+    let thigh = moved(l.level("femur${suffix}", 0.55)?, inward * 28.0, 0.0, 0.0)
+    let knee = moved(l.level("femur${suffix}", 0.0)?, 0.0, 30.0, 0.0)
+    let calf = moved(l.level("tibia${suffix}", 0.6)?, inward * 4.0, 28.0, 0.0)
+    let ankle = moved(l.level("tibia${suffix}", 0.02)?, inward * 8.0, 12.0, 0.0)
+    let sole = l.centre("foot${suffix}")?
+    let a0 = joint(mut f, "${side} hip artery", hip)
+    let a1 = joint(mut f, "${side} thigh artery", thigh)
+    let a2 = joint(mut f, "${side} knee artery", knee)
+    let bed = node(mut f, "${side} leg", calf, .Bed)
+    let a3 = joint(mut f, "${side} ankle artery", ankle)
+    let foot = node(mut f, "${side} foot", sole, .Bed)
+    let v3 = joint(mut f, "${side} ankle vein", moved(ankle, 0.0, 12.0, 0.0))
+    let v2 = joint(mut f, "${side} knee vein", moved(knee, inward * 6.0, 10.0, 0.0))
+    let v1 = joint(mut f, "${side} thigh vein", moved(thigh, 0.0, 12.0, 0.0))
+    let v0 = joint(mut f, "${side} hip vein", hip_vein)
+    path(mut f, [from, a0, a1, a2, bed], .Artery, 4.5)
+    path(mut f, [a2, a3, foot], .Artery, 2.5)
+    path(mut f, [foot, v3, v2], .Vein, 3.0)
+    path(mut f, [bed, v2, v1, v0, back], .Vein, 5.5)
+}

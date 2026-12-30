@@ -1,0 +1,145 @@
+namespace awesome_blood.body
+
+priv fn stl_of(tris: [[[f32; 3]; 3]]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    for _i in 0..80u64 { b.push_byte(0u8) }
+    b.push_u32_le(tris.len().to_u32())
+    for t in tris {
+        for _n in 0..3u64 { b.push_u32_le(0u32) }
+        for c in 0..3u64 {
+            for k in 0..3u64 { b.push_u32_le(std.f32.to_bits(t[c][k])) }
+        }
+        b.push_u16_le(0u16)
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+test "an STL file gives its corners, and a cut one is refused" {
+    let tris: Vec<[[f32; 3]; 3]> = []
+    tris.push([[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, -5.0]])
+    let file = stl_of(tris)
+    let corners: Vec<[f32; 3]> = []
+    read_stl(file, mut corners)?
+    assert corners.len() == 3u64
+    assert corners[2u64][2u64] == -5.0
+    assert (try { read_stl(file[0u64..file.len() - 1u64], mut corners)? }).is_err()
+    assert (try { read_stl(file[0u64..40u64], mut corners)? }).is_err()
+}
+
+/// A flat sheet of `n` by `n` squares, 10 mm each, as STL corners.
+priv fn sheet(n: u64) -> Vec<[f32; 3]> {
+    let out: Vec<[f32; 3]> = []
+    for i in 0..n {
+        for j in 0..n {
+            let x = i.to_f32() * 10.0
+            let y = j.to_f32() * 10.0
+            out.push([x, y, 0.0])
+            out.push([x + 10.0, y, 0.0])
+            out.push([x + 10.0, y + 10.0, 0.0])
+            out.push([x, y, 0.0])
+            out.push([x + 10.0, y + 10.0, 0.0])
+            out.push([x, y + 10.0, 0.0])
+        }
+    }
+    out
+}
+
+test "a fine grid welds shared corners and keeps every triangle" {
+    let s = cluster(sheet(4u64), 0.5)
+    assert s.points.len() == 25u64
+    assert s.triangle_count() == 32u64
+}
+
+test "a coarse grid drops what collapses and what repeats, and keeps the winding" {
+    let corners = sheet(1u64)
+    for c in sheet(1u64) { corners.push(c) }
+    corners.push([0.0, 0.0, 0.0])
+    corners.push([0.01, 0.0, 0.0])
+    corners.push([0.0, 0.01, 0.0])
+    let s = cluster(corners, 1.0)
+    assert s.triangle_count() == 2u64
+    for t in 0..2u64 {
+        let a = s.points[s.tris[t * 3u64].to_u64()]
+        let b = s.points[s.tris[t * 3u64 + 1u64].to_u64()]
+        let c = s.points[s.tris[t * 3u64 + 2u64].to_u64()]
+        assert (b[0u64] - a[0u64]) * (c[1u64] - a[1u64]) - (b[1u64] - a[1u64]) * (c[0u64] - a[0u64]) > 0.0
+    }
+}
+
+test "the fitted grid holds the triangle budget" {
+    let parts: Vec<Vec<[f32; 3]>> = []
+    parts.push(sheet(40u64))
+    parts.push(sheet(20u64))
+    let cell = fit_cell(parts, 500u64)
+    let total = cluster(parts[0u64], cell).triangle_count() + cluster(parts[1u64], cell).triangle_count()
+    assert total <= 500u64
+    assert total > 100u64
+}
+
+priv fn stand_ins() -> Landmarks {
+    let names: Vec<str> = [
+        "svc", "ivc", "tricuspid", "mitral", "pulmonary_valve", "pulmonary_veins", "ascending", "arch",
+        "descending", "heart", "brain", "lung_r", "lung_l", "kidney_l", "kidney_r", "liver", "gut",
+        "iliac_l", "iliac_r", "iliac_vein_l", "iliac_vein_r", "femur_l", "femur_r", "tibia_l", "tibia_r",
+        "foot_l", "foot_r", "humerus_l", "humerus_r", "radius_l", "radius_r", "subclavian_l",
+        "subclavian_r", "carotid_l", "carotid_r", "jugular_l", "jugular_r",
+    ]
+    let l = Landmarks.new()
+    for i in 0..names.len() {
+        let at = i.to_f32() * 10.0
+        let points: Vec<[f32; 3]> = []
+        points.push([at, 0.0, 0.0])
+        points.push([at, 5.0, 100.0])
+        l.parts.insert(names[i].clone(), move points)
+    }
+    l
+}
+
+/// How many nodes a walk from node 1 reaches, along the edges or against them.
+priv fn reached(f: scene.Flow, forward: bool) -> u64 {
+    let seen = Set.new<u32>()
+    let _first = seen.insert(1u32)
+    for _i in 0..f.nodes.len() {
+        for e in f.edges {
+            let (from, to) = if forward { (e.a, e.b) } else { (e.b, e.a) }
+            if seen.contains(from) { let _new = seen.insert(to) }
+        }
+    }
+    seen.len()
+}
+
+test "the circulation is one loop: from the right atrium everywhere, and back" {
+    let f = build_flow(stand_ins())?
+    assert reached(f, true) == f.nodes.len()
+    assert reached(f, false) == f.nodes.len()
+    for name in ["brain", "left arm", "right arm", "gut", "left kidney", "right kidney", "left leg", "right foot"] {
+        let found = false
+        for n in f.nodes {
+            if n.name == name && n.kind == scene.NodeKind.Bed { found = true }
+        }
+        assert found
+    }
+}
+
+test "blood leaves every bed in a vein, and only the pulmonary vessels touch a lung" {
+    let f = build_flow(stand_ins())?
+    for e in f.edges {
+        let .Some(a) = f.node_index(e.a) else { assert false }
+        let .Some(b) = f.node_index(e.b) else { assert false }
+        if f.nodes[a].kind is .Bed { assert e.kind == scene.EdgeKind.Vein }
+        if f.nodes[a].kind is .Lung || f.nodes[b].kind is .Lung { assert e.kind == scene.EdgeKind.Pulmonary }
+    }
+}
+
+test "a missing landmark is named" {
+    let l = stand_ins()
+    l.parts.insert("liver", [])
+    let got = try { build_flow(l)? }
+    assert got.is_err()
+}
+
+test "a colour is six hex digits" {
+    assert parse_rgb("ef3b4f")? == 0xef3b4fu32
+    assert (try { parse_rgb("ef3b4")? }).is_err()
+    assert (try { parse_rgb("ef3b4g")? }).is_err()
+}

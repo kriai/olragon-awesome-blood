@@ -3,7 +3,7 @@
  *  bun scripts/body-fetch.ts [folder]   (default /Volumes/DATA/body3d/bodyparts3d; skips files already whole) */
 const out = Bun.argv[2] ?? "/Volumes/DATA/body3d/bodyparts3d";
 const spec = await Bun.file(new URL("../body/parts.json", import.meta.url)).json();
-const ids: string[] = [...new Set<string>(spec.meshes.flatMap((m: { ids: string[] }) => m.ids))];
+const ids: string[] = [...new Set<string>([...spec.meshes, ...spec.landmarks].flatMap((m: { ids: string[] }) => m.ids))];
 
 /** A binary STL is whole when its size matches the triangle count in its header. */
 const whole = (b: ArrayBuffer) => b.byteLength >= 84 && b.byteLength === 84 + 50 * new DataView(b).getUint32(80, true);
