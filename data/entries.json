@@ -51,14 +51,49 @@
       "intro": "Two browsers with engines of their own, both written in Blood."
     },
     {
+      "id": "c-libs",
+      "title": "Community: libraries and frameworks",
+      "intro": ""
+    },
+    {
+      "id": "c-dev",
+      "title": "Community: developer tools",
+      "intro": ""
+    },
+    {
+      "id": "c-data",
+      "title": "Community: data and databases",
+      "intro": ""
+    },
+    {
+      "id": "c-ai",
+      "title": "Community: agents and AI",
+      "intro": ""
+    },
+    {
       "id": "community",
-      "title": "Community: apps",
+      "title": "Community: desktop apps",
+      "intro": ""
+    },
+    {
+      "id": "c-media",
+      "title": "Community: media",
+      "intro": ""
+    },
+    {
+      "id": "c-games",
+      "title": "Community: games and graphics",
       "intro": ""
     },
     {
       "id": "related",
       "title": "Related",
       "intro": "Not written in Blood, but part of the same stack."
+    },
+    {
+      "id": "lists",
+      "title": "Other lists and news",
+      "intro": "More places that track Blood projects."
     }
   ],
   "entries": [
@@ -271,6 +306,12 @@
       "desc": "Tracks public Blood repositories on GitHub. Written in Blood."
     },
     {
+      "section": "bench",
+      "repo": "MartinMikusat/2026-12-28-blood-vs-odin",
+      "name": "blood-vs-odin",
+      "desc": "Reproducible Blood vs Odin slicing-engine benchmark."
+    },
+    {
       "section": "browsers",
       "repo": "context-dot-dev/blood-browser",
       "name": "Blood Browser",
@@ -283,6 +324,167 @@
       "name": "Hemoglobin",
       "site": "https://www.hemoglobin.io",
       "desc": "A desktop browser you can share with your coding agent: it joins the tab you have open, once you say yes. Its own HTML, CSS, layout, JavaScript, video and network code in one 38 MB program, built-in ad blocking. Linux, macOS, Windows."
+    },
+    {
+      "section": "c-libs",
+      "repo": "simonepelosi/pulse",
+      "name": "pulse",
+      "site": "https://simonepelosi.github.io/pulse/",
+      "desc": "A minimal, low-overhead HTTP web framework, with opt-in OpenAPI 3.1 and Swagger UI."
+    },
+    {
+      "section": "c-libs",
+      "repo": "zomlit/plasma-ui",
+      "name": "plasma-ui",
+      "desc": "Desktop component library on `ui` and `ui.kit`."
+    },
+    {
+      "section": "c-libs",
+      "repo": "mr-karan/blood-raft",
+      "name": "blood-raft",
+      "desc": "Experimental sans-I/O Raft consensus library, wire-compatible with hashicorp/raft v3, verified with `verify`."
+    },
+    {
+      "section": "c-libs",
+      "repo": "NavidGhoreyshi/Fanglet",
+      "name": "Fanglet",
+      "desc": "Write Chromium MV3 popup extensions in Blood, compiled to WASM."
+    },
+    {
+      "section": "c-libs",
+      "repo": "blackgirlbytes/blood-lang-deepgram",
+      "name": "blood-lang-deepgram",
+      "desc": "Unofficial Deepgram SDK."
+    },
+    {
+      "section": "c-libs",
+      "repo": "Oighty/blevm",
+      "name": "blevm",
+      "desc": "Ethereum Virtual Machine, after alloy-rs/evm2."
+    },
+    {
+      "section": "c-dev",
+      "repo": "kllymx/firecrawl-blood",
+      "name": "firecrawl-blood",
+      "desc": "Firecrawl Local rebuilt in Blood as `fcb`, an 8.8 MB binary: scrape, crawl, map, the Firecrawl API with `serve`, and an MCP server. A personal experiment, not an official release."
+    },
+    {
+      "section": "c-dev",
+      "repo": "arxhr007/blood-bank",
+      "name": "blood-bank",
+      "site": "https://arxhr007.github.io/blood-bank/",
+      "desc": "500+ command-line tools (ls, head, awk...) rewritten in Blood, for Linux and Windows."
+    },
+    {
+      "section": "c-dev",
+      "repo": "kumarrishav/bnpm",
+      "name": "bnpm",
+      "site": "https://kumarrishav.github.io/bnpm/",
+      "desc": "Node.js package manager: global virtual store, pnpm-style isolation, compatible with npm, pnpm and Bun."
+    },
+    {
+      "section": "c-dev",
+      "repo": "rgodha24/baws",
+      "name": "baws",
+      "desc": "The AWS CLI v2 as one native binary."
+    },
+    {
+      "section": "c-dev",
+      "repo": "tobi/try-blood",
+      "name": "try-blood",
+      "desc": "Inline fuzzy picker for throwaway workspaces, with native and Cosmopolitan builds."
+    },
+    {
+      "section": "c-dev",
+      "repo": "Zozi96/spoor",
+      "name": "spoor",
+      "site": "https://getspoor.dev",
+      "desc": "Indexed code search for AI agents: mmap trigram index, daemon, token-budgeted output, MCP server."
+    },
+    {
+      "section": "c-dev",
+      "repo": "jackrdye/blood-mutants",
+      "name": "blood-mutants",
+      "desc": "Parallel mutation testing for Blood code."
+    },
+    {
+      "section": "c-dev",
+      "repo": "nezirz/bloc",
+      "name": "bloc",
+      "desc": "Counts lines of code, with cloc comparisons and benchmark data."
+    },
+    {
+      "section": "c-dev",
+      "repo": "jasonulbright/wmic-blood",
+      "name": "wmic-blood",
+      "desc": "Research port of WMIC."
+    },
+    {
+      "section": "c-dev",
+      "repo": "TheLinuxITGuy/Toolbox",
+      "name": "Toolbox",
+      "desc": "Linux desktop app to install and remove apps, change the mouse cursor and run admin tasks with one click."
+    },
+    {
+      "section": "c-dev",
+      "repo": "chrisedington/dsh-mirror-blood",
+      "name": "dsh-mirror-blood",
+      "desc": "Watch DeepSeek Harness sessions work, and join in, from your terminal."
+    },
+    {
+      "section": "c-dev",
+      "repo": "Maty910/hemogram",
+      "name": "hemogram",
+      "desc": "Read-only context lens over OpenCode, Engram and an Obsidian vault."
+    },
+    {
+      "section": "c-data",
+      "repo": "0xkernveil/BloodDB",
+      "name": "BloodDB",
+      "desc": "Git for local data and agent memory: a single-file versioned database with branches, 3-way merge, SIMD vector search and WASM."
+    },
+    {
+      "section": "c-data",
+      "repo": "ryogrid/SimpleDB_Blood",
+      "name": "SimpleDB_Blood",
+      "desc": "A port of SimpleDB 3.4, the teaching RDBMS from Database Design and Implementation, from Java."
+    },
+    {
+      "section": "c-data",
+      "repo": "mtoranzo/blood-multisql",
+      "name": "blood-multisql",
+      "desc": "Windows app that runs SQL scripts on many SQL Server and PostgreSQL databases at once, validating first."
+    },
+    {
+      "section": "c-ai",
+      "repo": "ItIsCuthNotCup/bloodbag",
+      "name": "BloodBag",
+      "site": "https://blood.so/",
+      "desc": "An agent skill and plugin that makes coding agents default to Blood and to SHA-256-verified Blood CLI tools, for Claude Code, Codex, Cursor, OpenCode and others."
+    },
+    {
+      "section": "c-ai",
+      "repo": "GatienBoquet/vein",
+      "name": "vein",
+      "desc": "A small coding agent for the terminal, one 8 MB program."
+    },
+    {
+      "section": "c-ai",
+      "repo": "nanocodexyz/nanocode-blood",
+      "name": "nanocode-blood",
+      "desc": "Durable agent runtime: zero-import WASM on Cloudflare Durable Objects, with a chat UI."
+    },
+    {
+      "section": "c-ai",
+      "repo": "forktheseguys/blood-stt",
+      "name": "blood-stt",
+      "desc": "Five speech-to-text engines."
+    },
+    {
+      "section": "c-ai",
+      "repo": "kasperjunge/bloodgpt",
+      "name": "bloodgpt",
+      "desc": "The smallest complete GPT you can train in Blood."
     },
     {
       "section": "community",
@@ -311,28 +513,126 @@
     },
     {
       "section": "community",
-      "repo": "kllymx/firecrawl-blood",
-      "name": "firecrawl-blood",
-      "desc": "Firecrawl Local rebuilt in Blood as `fcb`, an 8.8 MB binary: scrape, crawl, map, the Firecrawl API with `serve`, and an MCP server. A personal experiment, not an official release."
-    },
-    {
-      "section": "community",
       "repo": "YAN-XBT/bloodtrail",
       "name": "Blood Trail",
       "desc": "A CCleaner alternative for Windows and Mac that also shows what apps do behind your back: memory, CPU, servers they talk to, microphone and camera use, junk, startup items. No telemetry, no admin rights."
     },
     {
       "section": "community",
-      "repo": "ItIsCuthNotCup/bloodbag",
-      "name": "BloodBag",
-      "site": "https://blood.so/",
-      "desc": "An agent skill and plugin that makes coding agents default to Blood and to SHA-256-verified Blood CLI tools, for Claude Code, Codex, Cursor, OpenCode and others."
+      "repo": "gusquadri/bloodym",
+      "name": "bloodym",
+      "desc": "YouTube Music player for Mac and Linux with its own audio engine."
+    },
+    {
+      "section": "community",
+      "repo": "korefs/bloodrop",
+      "name": "Bloodrop",
+      "desc": "Share files from your PC to any browser, peer to peer over WebRTC, no account."
+    },
+    {
+      "section": "community",
+      "repo": "doganaydindev/bloodtls",
+      "name": "bloodtls",
+      "desc": "TLS and HTTP security posture scanner with a native UI."
+    },
+    {
+      "section": "community",
+      "repo": "threebdev/3Bloodicom",
+      "name": "3Bloodicom",
+      "site": "https://3bloodicom.threeb.dev",
+      "desc": "DICOM library and viewer for X-ray, CT and MRI. Not for diagnosis."
+    },
+    {
+      "section": "c-media",
+      "repo": "alecharmon/smear",
+      "name": "smear",
+      "desc": "Audio and video tools with an FFmpeg-compatible command line, for macOS and Linux."
+    },
+    {
+      "section": "c-media",
+      "repo": "maschad96/blood-studio",
+      "name": "blood-studio",
+      "desc": "A macOS movie studio: turn an idea into a film, or remake a clip shot for shot."
+    },
+    {
+      "section": "c-games",
+      "repo": "jonathanperis/fletch",
+      "name": "Fletch",
+      "site": "https://jonathanperis.dev/fletch/",
+      "desc": "2D and 3D game and graphics engine: zero-FFI core, 7 targets, hot loops proved."
+    },
+    {
+      "section": "c-games",
+      "repo": "96Ems/SANG",
+      "name": "SANG",
+      "desc": "A 2.5D and 3D game engine library."
+    },
+    {
+      "section": "c-games",
+      "repo": "tuancookiez-hub/bone-engine",
+      "name": "bone-engine",
+      "desc": "2D and 3D engine for phone games. Early preview."
+    },
+    {
+      "section": "c-games",
+      "repo": "orderandchaos-mkII/deluge-blood",
+      "name": "deluge-blood",
+      "desc": "3D fluid simulation (PIC/FLIP/APIC) and a dielectric raytracer."
+    },
+    {
+      "section": "c-games",
+      "repo": "sacenox/droplets",
+      "name": "droplets",
+      "desc": "Browser puzzle game: guide blood droplets through a glass-cased plaster diorama."
+    },
+    {
+      "section": "c-games",
+      "repo": "johnnygreco/the-cavern",
+      "name": "The Cavern of the Evil Wizard",
+      "desc": "A text adventure, with its films made in bloodshot."
     },
     {
       "section": "related",
       "repo": "anomalyco/rune",
       "name": "Rune",
       "desc": "GPU-rendered Rust UI framework for macOS, Windows, Linux, iOS, Android and the web; every app can run headless for agents. A Blood `ui` package is set to become \"blood rune\"."
+    },
+    {
+      "section": "lists",
+      "repo": "hashgraph-online/awesome-blood",
+      "name": "awesome-blood (Hashgraph Online)",
+      "desc": "Packages, libraries, tools, apps and examples."
+    },
+    {
+      "section": "lists",
+      "repo": "TechDev009/awesome-blood",
+      "name": "awesome-blood (TechDev009)",
+      "site": "https://techdev009.github.io/awesome-blood/",
+      "desc": "An interactive directory of 1,300+ repositories built with Blood."
+    },
+    {
+      "section": "lists",
+      "repo": "build-on-blood/awesome-blood",
+      "name": "awesome-blood (Build on Blood)",
+      "desc": "Tools, libraries, benchmarks and learning resources."
+    },
+    {
+      "section": "lists",
+      "repo": "build-on-blood/blood-agents",
+      "name": "blood-agents",
+      "desc": "Agent runtimes, LLM engines and agent infrastructure built on Blood."
+    },
+    {
+      "section": "lists",
+      "repo": "build-on-blood/ecosystem-watch",
+      "name": "ecosystem-watch",
+      "desc": "A read-only record of projects built with Blood: verified builds, digests, open leads."
+    },
+    {
+      "section": "lists",
+      "repo": "build-on-blood/state-of-blood",
+      "name": "State of Blood",
+      "desc": "A weekly dispatch of new Blood builds."
     }
   ]
 }

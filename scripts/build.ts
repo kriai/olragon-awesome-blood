@@ -24,7 +24,7 @@ function render(): string {
     if (!data.sections.some((s) => s.id === e.section)) throw new Error(`${e.repo}: unknown section ${e.section}`);
   const used = data.sections.filter((s) => data.entries.some((e) => e.section === s.id));
   const out = [
-    "# Awesome Blood [![Awesome](https://awesome.re/badge.svg)](https://awesome.re)",
+    "# Awesome Blood",
     "",
     "> A curated list of projects for and in [Blood](https://blood-lang.org), the language from [Anomaly](https://github.com/anomalyco).",
     "",
