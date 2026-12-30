@@ -70,6 +70,13 @@ Gate: a local run over all 133 entries reports thumb 133/133 (or names each miss
 - Design: the site's tokens (ground, plasma, arterial); vessels arterial red, veins a venous purple that passes contrast as
   a line colour; text rules as before. Reduced motion: no auto-rotate, cells still on request.
 
+**Unit D as built:** the mirror holds binary STL (version 3.0), not OBJ, so the converter reads STL. Arm bones are in the
+skeleton so the arm beds lie in something; the other organs are fetched only to place their beds. Leg muscles are left
+out. BodyParts3D has no leg arteries or veins, so the legs' vessels exist only in the flow graph.
+Model space is BodyParts3D's own, as `scene` defines it. Run:
+`bun scripts/body-fetch.ts && blood run --release awesome_blood.body.convert.main` (in `site/`, in Terminal);
+`bun scripts/body-draw.ts coarse out.svg` draws the graph over a model (`docs/design/shots/anatomy-*.png`).
+
 ## Order
 M, R and D run in parallel now. E starts when R's contract and SVG back end are on its branch. Merge order R, D, E, M.
 Performance or architecture trouble in R (frame time, WebGL path) is an (agy) follow-up, not a blocker for the editor.
