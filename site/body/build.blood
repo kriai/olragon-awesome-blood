@@ -7,6 +7,8 @@ pub struct LayerSpec {
     pub name: str
     /// The layer's triangle budget in the fine model.
     pub fine: u64
+    /// How much a square millimetre of this layer counts when the coarse budget is split.
+    pub weight: u64
 }
 
 @derive(std.Json)
@@ -95,18 +97,26 @@ priv fn fine_surfaces(parts: Parts, stl: str) -> Vec<Surface> needs { std.sys.Fs
     out
 }
 
-/// The coarse model is simplified from the fine one: one budget for the body, split by surface area.
+/// The coarse model is simplified from the fine one: one budget for the body, split by surface area
+/// times the layer's weight, so the heart and the vessels keep more than their size would give them.
 priv fn coarse_surfaces(parts: Parts, fine: [Surface]) -> Vec<Surface> {
     let areas: Vec<f64> = []
     let counts: Vec<u64> = []
-    for s in fine {
-        areas.push(s.area())
-        counts.push(s.triangle_count())
+    for i in 0..fine.len() {
+        areas.push(fine[i].area() * weight_of(parts, parts.meshes[i].layer).to_f64())
+        counts.push(fine[i].triangle_count())
     }
     let budgets = share(areas, counts, parts.coarse, parts.coarse_min)
     let out: Vec<Surface> = []
     for i in 0..fine.len() { out.push(simplify(fine[i], budgets[i])) }
     out
+}
+
+priv fn weight_of(parts: Parts, layer: str) -> u64 {
+    for l in parts.layers {
+        if l.id == layer { return l.weight }
+    }
+    1u64
 }
 
 priv fn model_of(parts: Parts, surfaces: [Surface]) -> scene.Model needs { std.sys.Stdio } fails { Failed } {

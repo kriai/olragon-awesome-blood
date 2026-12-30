@@ -75,7 +75,8 @@ skeleton so the arm beds lie in something; the other organs are fetched only to 
 out. BodyParts3D has no leg arteries or veins, so the legs' vessels exist only in the flow graph.
 Simplification is quadric edge collapse (Garland-Heckbert), not the vertex clustering written above, which left stair steps
 and melted the coarse model. The fine model splits each layer's budget between its parts by surface area; the coarse one
-splits 7,900 over the whole body by area, at least 100 a part (`body/parts.json`).
+splits 7,900 over the whole body by area times a layer weight (heart 4, brain and vessels 2, skeleton and lungs 1), at
+least 100 a part (`body/parts.json`).
 Model space is BodyParts3D's own, as `scene` defines it. Run:
 `bun scripts/body-fetch.ts && blood run --release awesome_blood.body.convert.main` (in `site/`, in Terminal);
 `bun scripts/body-draw.ts coarse out.svg` draws the graph over a model (`docs/design/shots/anatomy-*.png`).
