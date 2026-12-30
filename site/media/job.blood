@@ -5,6 +5,8 @@ priv const README_CAP: u64 = 1048576u64
 priv const IMAGE_CAP: u64 = 5242880u64
 priv const VIDEO_CAP: u64 = 20971520u64
 priv const MAX_SLIDES: u64 = 6u64
+/// How long the card host is left alone after it says it was asked too often.
+priv const BACK_OFF: std.time.Duration = std.time.seconds(60)
 /// Smaller pictures are icons and buttons, not something to look at.
 priv const MIN_W: u64 = 200u64
 priv const MIN_H: u64 = 100u64
@@ -160,12 +162,25 @@ priv fn post_shot(mut run: Run, dir: str, url: str, mut media: manifest.Media) n
 
 priv fn card_url(repo: str) -> str { "https://opengraph.githubassets.com/1/${repo}" }
 
+/// One card, asked a second time when the host says it was asked too often.
+priv fn fetch_card(mut manners: Manners, repo: str) -> Got needs { http.Client, std.sys.Clock } {
+    let first = get(mut manners, card_url(repo), IMAGE_CAP)
+    if first is .Failed(why) {
+        if why == "http 429" {
+            std.sys.Clock.sleep(BACK_OFF)
+            return get(mut manners, card_url(repo), IMAGE_CAP)
+        }
+    }
+    first
+}
+
 /// GitHub's card of the repository, from this run's copy when another entry already asked.
 priv fn card_bytes(mut run: Run, repo: str) -> Result<Vec<u8>, str> needs { http.Client, std.sys.Clock } {
     for i in 0..run.cards.len() {
         if run.cards[i].0 == repo { return .Ok(run.cards[i].1.clone()) }
     }
-    match get(mut run.manners, card_url(repo), IMAGE_CAP) {
+    let got = fetch_card(mut run.manners, repo)
+    match move got {
         .Body(bytes) => {
             run.cards.push((repo.clone(), bytes.clone()))
             .Ok(move bytes)
