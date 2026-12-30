@@ -7,7 +7,10 @@ Each entry links its name to the website (or the repo), then <img src="assets/gl
 ## Contents
 
 - [Language](#language)
+- [Learn](#learn)
 - [Editor support](#editor-support)
+- [Packages](#packages)
+- [Command-line tools](#command-line-tools)
 - [Build and packaging](#build-and-packaging)
 - [Web](#web)
 - [Apps by Anomaly](#apps-by-anomaly)
@@ -18,21 +21,52 @@ Each entry links its name to the website (or the repo), then <img src="assets/gl
 
 ## Language
 
-The compiler, the standard library and the official site.
+- [blood](https://blood-lang.org) <a href="https://blood-lang.org"><img src="assets/globe.svg" width="16" height="16" alt="Website"></a> <a href="https://github.com/anomalyco/blood"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A stupidly fast language for building anything. Compiles to native code and WebAssembly; ownership checked at compile time with no GC and no lifetime parameters; functions list the services they use, so tests can swap them; property tests, model checking and structured concurrency built in. Early pre-alpha.
 
-- [blood](https://blood-lang.org) <a href="https://blood-lang.org"><img src="assets/globe.svg" width="16" height="16" alt="Website"></a> <a href="https://github.com/anomalyco/blood"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A stupidly fast language for building anything. Native and WASM, ownership without a GC or lifetimes, typed effects, built-in property tests and model checking.
+## Learn
+
+- [Guide](https://github.com/anomalyco/blood/tree/HEAD/docs/guide) <a href="https://github.com/anomalyco/blood/tree/HEAD/docs/guide"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - The language guide, also in the terminal as `blood guide`.
+- [Examples](https://github.com/anomalyco/blood/tree/HEAD/examples) <a href="https://github.com/anomalyco/blood/tree/HEAD/examples"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Starter programs from hello world to a CLI, plus C interop, EasyRacer and a streaming LLM gateway.
+- [Agent skill](https://github.com/anomalyco/blood/tree/HEAD/skills/blood) <a href="https://github.com/anomalyco/blood/tree/HEAD/skills/blood"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - The skill a coding agent reads to set up and write Blood.
 
 ## Editor support
 
-- [tree-sitter-blood](https://github.com/anomalyco/tree-sitter-blood) <a href="https://github.com/anomalyco/tree-sitter-blood"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Tree-sitter grammar for Blood (generated parser mirror).
-- [blood-textmate](https://github.com/anomalyco/blood-textmate) <a href="https://github.com/anomalyco/blood-textmate"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - TextMate grammar (`source.blood`) for syntax highlighting.
+- [tree-sitter-blood](https://github.com/anomalyco/tree-sitter-blood) <a href="https://github.com/anomalyco/tree-sitter-blood"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Tree-sitter grammar (generated parser mirror).
+- [blood-textmate](https://github.com/anomalyco/blood-textmate) <a href="https://github.com/anomalyco/blood-textmate"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - TextMate grammar (`source.blood`).
+- [VS Code](https://github.com/anomalyco/blood/tree/HEAD/editors/textmate) <a href="https://github.com/anomalyco/blood/tree/HEAD/editors/textmate"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Syntax highlighting and bracket and comment rules.
+- [Neovim](https://github.com/anomalyco/blood/tree/HEAD/editors/nvim) <a href="https://github.com/anomalyco/blood/tree/HEAD/editors/nvim"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Filetype, indent and comment settings, Tree-sitter highlighting and the `blood lsp` language server.
+- [Zed](https://github.com/anomalyco/blood/tree/HEAD/editors/zed) <a href="https://github.com/anomalyco/blood/tree/HEAD/editors/zed"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Zed extension.
+- [Sublime Text](https://github.com/anomalyco/blood/tree/HEAD/editors/sublime) <a href="https://github.com/anomalyco/blood/tree/HEAD/editors/sublime"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Syntax highlighting.
+
+## Packages
+
+A few of the 90-odd libraries that ship in the Blood repo, next to the compiler.
+
+- [ui](https://github.com/anomalyco/blood/tree/HEAD/pkg/ui) <a href="https://github.com/anomalyco/blood/tree/HEAD/pkg/ui"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Native windows drawn on the GPU, with controls, layout, text and animation; `ui.web` for the browser.
+- [sql](https://github.com/anomalyco/blood/tree/HEAD/pkg/sql) <a href="https://github.com/anomalyco/blood/tree/HEAD/pkg/sql"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Maps query results to structs, over `bsqlite` (SQLite written in Blood) or the PostgreSQL client `pg`.
+- [http](https://github.com/anomalyco/blood/tree/HEAD/pkg/http) <a href="https://github.com/anomalyco/blood/tree/HEAD/pkg/http"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - HTTP client and server with WebSockets. Its TLS is unaudited pre-alpha.
+- [mcp](https://github.com/anomalyco/blood/tree/HEAD/pkg/mcp) <a href="https://github.com/anomalyco/blood/tree/HEAD/pkg/mcp"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Model Context Protocol server core over `jsonrpc`, with a stdio transport.
+- [verify](https://github.com/anomalyco/blood/tree/HEAD/pkg/verify) <a href="https://github.com/anomalyco/blood/tree/HEAD/pkg/verify"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Model checking: test a condition in every reachable state of a finite model.
+- [tui](https://github.com/anomalyco/blood/tree/HEAD/pkg/tui) <a href="https://github.com/anomalyco/blood/tree/HEAD/pkg/tui"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Terminal UI toolkit on `terminal`, with no C sources.
+
+## Command-line tools
+
+Rewrites of everyday Unix tools, in the Blood repo under `apps/`.
+
+- [bgrep](https://github.com/anomalyco/blood/tree/HEAD/apps/bgrep) <a href="https://github.com/anomalyco/blood/tree/HEAD/apps/bgrep"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Search files with ripgrep's flags and output, `.gitignore` aware.
+- [bfd](https://github.com/anomalyco/blood/tree/HEAD/apps/bfd) <a href="https://github.com/anomalyco/blood/tree/HEAD/apps/bfd"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A fast, `fd`-compatible file finder.
+- [bjq](https://github.com/anomalyco/blood/tree/HEAD/apps/bjq) <a href="https://github.com/anomalyco/blood/tree/HEAD/apps/bjq"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Run jq filters over JSON.
+- [bbat](https://github.com/anomalyco/blood/tree/HEAD/apps/bbat) <a href="https://github.com/anomalyco/blood/tree/HEAD/apps/bbat"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - `cat` with syntax highlighting for 24 languages, git marks and a pager, behind `bat`'s command line.
+- [bdu](https://github.com/anomalyco/blood/tree/HEAD/apps/bdu) <a href="https://github.com/anomalyco/blood/tree/HEAD/apps/bdu"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Interactive and scriptable disk usage analyzer.
+- [bterm](https://github.com/anomalyco/blood/tree/HEAD/apps/bterm) <a href="https://github.com/anomalyco/blood/tree/HEAD/apps/bterm"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A terminal emulator in native `ui` windows.
+- [blood-tools](https://github.com/anomalyco/blood/tree/HEAD/apps/blood-tools) <a href="https://github.com/anomalyco/blood/tree/HEAD/apps/blood-tools"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Installs shims or aliases so `rg`, `fd`, `du`, `jq` and `awk` run the Blood versions.
 
 ## Build and packaging
 
 - [thorn](https://github.com/anomalyco/thorn) <a href="https://github.com/anomalyco/thorn"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Package manager and build system with JavaScript recipes, written in Blood.
 - [thorn-packages](https://github.com/anomalyco/thorn-packages) <a href="https://github.com/anomalyco/thorn-packages"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - The default package registry for thorn.
-- [casket](https://github.com/anomalyco/casket) <a href="https://github.com/anomalyco/casket"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Native build isolation for Linux and macOS, no daemon. Written in Blood.
-- [bpack](https://github.com/anomalyco/bpack) <a href="https://github.com/anomalyco/bpack"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Build Linux OCI images from Dockerfiles without Docker, BuildKit or a daemon. Written in Blood.
+- [casket](https://github.com/anomalyco/casket) <a href="https://github.com/anomalyco/casket"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Native build isolation for Linux and macOS, no daemon.
+- [bpack](https://github.com/anomalyco/bpack) <a href="https://github.com/anomalyco/bpack"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Build Linux OCI images from Dockerfiles without Docker, BuildKit or a daemon.
 
 ## Web
 
@@ -51,20 +85,20 @@ The compiler, the standard library and the official site.
 
 ## Community: browsers
 
-Two browsers with their own engines, both written in Blood.
+Two browsers with engines of their own, both written in Blood.
 
-- [Blood Browser](https://bloodbrowser.context.dev) <a href="https://bloodbrowser.context.dev"><img src="assets/globe.svg" width="16" height="16" alt="Website"></a> <a href="https://github.com/context-dot-dev/blood-browser"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A headless browser in one 26 MB file for scraping and automation. HTML, Markdown, screenshots, Playwright, Puppeteer, Selenium and MCP.
-- [Hemoglobin](https://www.hemoglobin.io) <a href="https://www.hemoglobin.io"><img src="assets/globe.svg" width="16" height="16" alt="Website"></a> <a href="https://github.com/G-man3207/Hemoglobin"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A desktop browser built from scratch, with its own engine, built-in ad blocking and tabs you can share with AI agents. No Chromium, WebKit or Gecko.
+- [Blood Browser](https://bloodbrowser.context.dev) <a href="https://bloodbrowser.context.dev"><img src="assets/globe.svg" width="16" height="16" alt="Website"></a> <a href="https://github.com/context-dot-dev/blood-browser"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A whole headless browser in one 26 MB file, for scraping and automation: HTML, text, screenshots, crawling, MCP, and your Playwright, Puppeteer or Selenium scripts. No Chromium inside. Linux, macOS, Windows, or `npx`.
+- [Hemoglobin](https://www.hemoglobin.io) <a href="https://www.hemoglobin.io"><img src="assets/globe.svg" width="16" height="16" alt="Website"></a> <a href="https://github.com/G-man3207/Hemoglobin"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A desktop browser you can share with your coding agent: it joins the tab you have open, once you say yes. Its own HTML, CSS, layout, JavaScript, video and network code in one 38 MB program, built-in ad blocking. Linux, macOS, Windows.
 
 ## Community: apps
 
-- [BloodDesk](https://github.com/Dafenxz0/blooddesk) <a href="https://github.com/Dafenxz0/blooddesk"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Remote desktop in a ~1.4 MB binary. Browser, desktop and Android viewers, H.265/HDR10 GPU encode, its own WebRTC stack.
+- [BloodDesk](https://github.com/Dafenxz0/blooddesk) <a href="https://github.com/Dafenxz0/blooddesk"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Remote desktop in a ~1.4 MB binary: browser, desktop and Android viewers, H.265/HDR10 GPU encode, its own WebRTC stack.
 
 ## Related
 
 Not written in Blood, but part of the same stack.
 
-- [Rune](https://github.com/anomalyco/rune) <a href="https://github.com/anomalyco/rune"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - GPU-drawn native UI framework (Rust). A Blood `ui` package is set to become "blood rune".
+- [Rune](https://github.com/anomalyco/rune) <a href="https://github.com/anomalyco/rune"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - GPU-rendered Rust UI framework for macOS, Windows, Linux, iOS, Android and the web; every app can run headless for agents. A Blood `ui` package is set to become "blood rune".
 
 ## Contributing
 

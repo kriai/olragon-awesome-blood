@@ -3,17 +3,18 @@
 //   bun scripts/build.ts          write README.md
 //   bun scripts/build.ts --check  fail if README.md is stale, a repo is gone, or a website is not 200
 type Section = { id: string; title: string; intro: string };
-type Entry = { section: string; repo: string; name?: string; site?: string; desc: string };
+type Entry = { section: string; repo: string; path?: string; name?: string; site?: string; desc: string };
 const root = new URL("..", import.meta.url).pathname;
 const data: { sections: Section[]; entries: Entry[] } = await Bun.file(root + "data/entries.json").json();
 
 const icon = (href: string, img: string, alt: string) =>
   `<a href="${href}"><img src="assets/${img}" width="16" height="16" alt="${alt}"></a>`;
 const name = (e: Entry) => e.name ?? e.repo.split("/")[1];
+const ghUrl = (e: Entry) => `https://github.com/${e.repo}` + (e.path ? `/tree/HEAD/${e.path}` : "");
 const anchor = (title: string) => title.toLowerCase().replace(/[^a-z0-9 -]/g, "").replace(/ /g, "-");
 
 function line(e: Entry): string {
-  const gh = `https://github.com/${e.repo}`;
+  const gh = ghUrl(e);
   const icons = [e.site && icon(e.site, "globe.svg", "Website"), icon(gh, "github.svg", "GitHub")].filter(Boolean).join(" ");
   return `- [${name(e)}](${e.site ?? gh}) ${icons} - ${e.desc}`;
 }
@@ -50,8 +51,9 @@ if (!process.argv.includes("--check")) {
   const fails: string[] = [];
   if ((await Bun.file(root + "README.md").text()) !== readme) fails.push("README.md is stale: run bun scripts/build.ts");
   await Promise.all(data.entries.map(async (e) => {
-    const gh = Bun.spawnSync(["gh", "api", `repos/${e.repo}`, "-q", ".full_name"]);
-    if (gh.exitCode !== 0) fails.push(`${e.repo}: repo not found`);
+    const api = e.path ? `repos/${e.repo}/contents/${e.path}` : `repos/${e.repo}`;
+    const gh = Bun.spawnSync(["gh", "api", api, "--silent"]);
+    if (gh.exitCode !== 0) fails.push(`${e.repo}${e.path ? "/" + e.path : ""}: not found`);
     if (e.site) {
       const r = await fetch(e.site, { redirect: "follow", signal: AbortSignal.timeout(15000) }).catch(() => null);
       if (r?.status !== 200) fails.push(`${e.site}: ${r?.status ?? "no answer"}`);
