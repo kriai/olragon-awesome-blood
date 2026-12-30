@@ -1,0 +1,51 @@
+/// What one request for the home page asks for: the query, today, and the signals on disk.
+namespace awesome_blood.server
+
+pub struct Finding {
+    pub query: ui.Query
+    pub signals: model.Signals
+    /// Days since 1970-01-01, UTC.
+    pub today: i64
+}
+
+/// The signals job replaces the file once a day, so it is read on each request. No file, or one
+/// that does not decode, means no signals: the list is then shown without them.
+priv fn load_signals(root: str) -> model.Signals needs { std.sys.Fs } {
+    let paths: Vec<str> = ["${root}/data/signals.json", "${root}/site/data/signals.json"]
+    for i in 0..paths.len() {
+        let got: Result<model.Signals, std.json.Bad> = try {
+            std.json.decode<model.Signals>(std.sys.Fs.read_text(paths[i]) ?? "")?
+        }
+        if got is .Ok(signals) { return signals.clone() }
+    }
+    model.Signals {}
+}
+
+pub fn finding(raw_query: str, root: str) -> Finding needs { std.sys.Clock, std.sys.Fs } {
+    Finding {
+        query: ui.parse_query(raw_query),
+        signals: load_signals(root),
+        today: std.time.days_from_civil(std.time.utc(std.sys.Clock.wall()).date),
+    }
+}
+
+/// The entries as the search sees them, in list order.
+pub fn find_items(c: catalog.Catalog) -> Vec<ui.Item> {
+    let out: Vec<ui.Item> = []
+    for i in 0..c.entries.len() {
+        out.push(ui.Item {
+            repo: c.entries[i].repo.clone(),
+            name: catalog.entry_name(c.entries[i]),
+            desc: c.entries[i].desc.clone(),
+            section: section_title(c, c.entries[i].section),
+        })
+    }
+    out
+}
+
+priv fn section_title(c: catalog.Catalog, id: str) -> str {
+    for i in 0..c.sections.len() {
+        if c.sections[i].id == id { return c.sections[i].title.clone() }
+    }
+    ""
+}

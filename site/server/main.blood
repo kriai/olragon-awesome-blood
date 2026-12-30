@@ -45,7 +45,8 @@ priv fn load_settings(root: str, assets: str) -> Settings needs { std.sys.Fs } f
     }
     let assets_dir = if assets.is_empty() { "${root}/site/dist" } else { assets.clone() }
     let version = prepare_assets(assets_dir)?
-    Settings { assets_dir, version, list_html: render_list(catalog, icons), entry_count: catalog.entries.len() }
+    let entry_count = catalog.entries.len()
+    Settings { assets_dir, version, catalog: move catalog, icons: move icons, root: root.clone(), entry_count }
 }
 
 /// Serves until killed. The vitals and visitors layers are chosen by the caller.

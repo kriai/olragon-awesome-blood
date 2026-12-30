@@ -35,10 +35,10 @@ priv fn code_span(text: str, mut v: web.View<web.Empty>) {
     v.code { v => v.text(text) }
 }
 
-priv fn entry_item(e: catalog.Entry, icons: Icons, mut v: web.View<web.Empty>) {
+priv fn entry_item(e: catalog.Entry, note: ui.Note, icons: Icons, mut v: web.View<web.Empty>) {
     let name = catalog.entry_name(e)
     let repo = catalog.github_url(e)
-    v.li(class: "entry") { v =>
+    v.li(class: if note.quiet { "entry quiet" } else { "entry" }) { v =>
         v.p(class: "entry-head") { v =>
             name_link(catalog.home_url(e), name, mut v)
             if !e.site.is_empty() {
@@ -47,6 +47,7 @@ priv fn entry_item(e: catalog.Entry, icons: Icons, mut v: web.View<web.Empty>) {
             icon_link(repo, "${name} on GitHub", icons.github, mut v)
         }
         v.p(class: "entry-desc") { v => prose(e.desc, mut v) }
+        ui.signal_line(note, mut v)
         v.p(class: "entry-owner") { v => v.text(catalog.repo_owner(e)) }
     }
 }
@@ -64,7 +65,7 @@ priv fn rail_item(href: str, title: str, count: str, mut v: web.View<web.Empty>)
     }
 }
 
-priv fn section_block(s: catalog.Section, c: catalog.Catalog, icons: Icons, mut v: web.View<web.Empty>) {
+priv fn section_block(s: catalog.Section, c: catalog.Catalog, icons: Icons, f: Finding, mut v: web.View<web.Empty>) {
     v.section(id: s.id) { v =>
         v.h2 { v => v.text(s.title) }
         if !s.intro.is_empty() {
@@ -72,7 +73,10 @@ priv fn section_block(s: catalog.Section, c: catalog.Catalog, icons: Icons, mut 
         }
         v.ul(class: "entries") { v =>
             for i in 0..c.entries.len() {
-                if c.entries[i].section == s.id { entry_item(c.entries[i], icons, mut v) }
+                if c.entries[i].section == s.id {
+                    let note = ui.note(ui.signal_of(f.signals, c.entries[i].repo), "", f.today)
+                    entry_item(c.entries[i], note, icons, mut v)
+                }
             }
         }
     }
@@ -91,11 +95,11 @@ priv fn rail(c: catalog.Catalog, mut v: web.View<web.Empty>) {
     }
 }
 
-priv fn sections(c: catalog.Catalog, icons: Icons, mut v: web.View<web.Empty>) {
+priv fn sections(c: catalog.Catalog, icons: Icons, f: Finding, mut v: web.View<web.Empty>) {
     v.div(class: "sections") { v =>
         for i in 0..c.sections.len() {
             if catalog.section_count(c, c.sections[i].id) > 0u64 {
-                section_block(c.sections[i], c, icons, mut v)
+                section_block(c.sections[i], c, icons, f, mut v)
             }
         }
     }
@@ -112,13 +116,31 @@ priv fn rail_marks(c: catalog.Catalog) -> str {
     out
 }
 
-/// The rail and every section, as one HTML fragment.
-pub fn render_list(c: catalog.Catalog, icons: Icons) -> str {
+priv fn results(c: catalog.Catalog, items: [ui.Item], picked: [u64], icons: Icons, f: Finding, mut v: web.View<web.Empty>) {
+    v.ul(class: "entries results") { v =>
+        for n in 0..picked.len() {
+            let i = picked[n]
+            let note = ui.note(ui.signal_of(f.signals, items[i].repo), items[i].section, f.today)
+            entry_item(c.entries[i], note, icons, mut v)
+        }
+    }
+}
+
+/// The search and, below it, either the rail with every section or one flat list of matches.
+pub fn render_list(c: catalog.Catalog, icons: Icons, f: Finding) -> str {
+    let flat = ui.is_flat(f.query)
+    let items = find_items(c)
+    let picked = ui.pick(items, f.signals, f.query, f.today)
     web.render_html { v =>
-        v.html(web.Html.trusted("<style>${rail_marks(c)}</style>"))
-        v.div(class: "layout") { v =>
-            rail(c, mut v)
-            sections(c, icons, mut v)
+        ui.find_controls(f.query, !f.signals.repos.is_empty(), picked.len(), items.len(), mut v)
+        if flat {
+            results(c, items, picked, icons, f, mut v)
+        } else {
+            v.html(web.Html.trusted("<style>${rail_marks(c)}</style>"))
+            v.div(class: "layout") { v =>
+                rail(c, mut v)
+                sections(c, icons, f, mut v)
+            }
         }
     }
 }
