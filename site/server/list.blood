@@ -39,12 +39,14 @@ priv fn entry_item(e: catalog.Entry, icons: Icons, mut v: web.View<web.Empty>) {
     let name = catalog.entry_name(e)
     let repo = catalog.github_url(e)
     v.li(class: "entry") { v =>
+        v.attr("id", feeds.anchor(e))
         v.p(class: "entry-head") { v =>
             name_link(catalog.home_url(e), name, mut v)
             if !e.site.is_empty() {
                 icon_link(e.site, "${name} website", icons.globe, mut v)
             }
             icon_link(repo, "${name} on GitHub", icons.github, mut v)
+            anchor_link(e, mut v)
         }
         v.p(class: "entry-desc") { v => prose(e.desc, mut v) }
         v.p(class: "entry-owner") { v => v.text(catalog.repo_owner(e)) }

@@ -14,6 +14,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [ -z "${BASE:-}" ]; then
+  bun scripts/changes.ts >/dev/null
   BASE="http://127.0.0.1:$PORT"
   if curl -s -o /dev/null -m 1 "$BASE/healthz"; then
     echo "port $PORT is already in use" >&2
@@ -80,3 +81,11 @@ for asset in $(grep -o '/assets/[^"]*' "$TMP/vitals.html" | sort -u); do
   echo "$head" | grep -qi 'immutable' || fail "$asset is not immutable"
 done
 echo "ok healthz, robots, sitemap, 404, assets"
+
+curl -s "$BASE/changes" | grep -q '>Added<' || fail "/changes has no history"
+curl -s "$BASE/feed.xml" | python3 -I -c 'import sys,xml.dom.minidom as m; d=m.parseString(sys.stdin.buffer.read()); n=len(d.getElementsByTagName("entry")); assert n; print("ok /feed.xml,", n, "day(s)")' || fail "/feed.xml"
+curl -s "$BASE/index.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); n=len(d["entries"]); assert n == len(json.load(open("../data/entries.json"))["entries"]) and "checked" in d; assert len({e["url"] for e in d["entries"]}) == n; print("ok /index.json,", n, "entries with distinct row ids")' || fail "/index.json"
+curl -s "$BASE/llms.txt" | grep -q 'https://awesome-blood.olragon.com/index.json' || fail "/llms.txt"
+grep -q 'type="application/atom+xml"' "$TMP/home.html" || fail "/ does not name the feed"
+curl -s "$BASE/sitemap.xml" | grep -q '/changes</loc>' || fail "/changes not in the sitemap"
+echo "ok /changes, /llms.txt, feed link"

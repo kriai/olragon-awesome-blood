@@ -42,6 +42,8 @@ exec ./awesome-blood --root . --assets dist --vitals proc "$@"
 await Bun.write(`${out}/awesome-blood`, Bun.file(`${clean}dist/linux/awesome-blood`));
 for (const f of ["server", "awesome-blood"]) chmodSync(`${out}/${f}`, 0o755);
 await Bun.write(`${out}/data/entries.json`, Bun.file(`${src}/data/entries.json`));
+// The history is in git, not in the export, so it is read from the repository.
+await $`bun ${clean}scripts/changes.ts --repo ${repo} --out ${out}/data/changes.json`;
 for (const f of ["globe.svg", "github.svg"]) await Bun.write(`${out}/assets/${f}`, Bun.file(`${src}/assets/${f}`));
 // The release is read-only on the server, so the compressed siblings are made here.
 for (const f of readdirSync(`${clean}dist`, { withFileTypes: true })) {
