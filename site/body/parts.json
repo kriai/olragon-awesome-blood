@@ -1,0 +1,489 @@
+{
+ "source": "https://raw.githubusercontent.com/Kevin-Mattheus-Moerman/BodyParts3D/main/assets/BodyParts3D_data/stl/",
+ "layers": [
+  {
+   "id": "skeleton",
+   "name": "Skeleton",
+   "rgb": "d9c9a8",
+   "fine": 52000,
+   "coarse": 3000
+  },
+  {
+   "id": "brain",
+   "name": "Brain",
+   "rgb": "d9a7a0",
+   "fine": 36000,
+   "coarse": 1500
+  },
+  {
+   "id": "heart",
+   "name": "Heart",
+   "rgb": "c22f3d",
+   "fine": 22000,
+   "coarse": 1000
+  },
+  {
+   "id": "lungs",
+   "name": "Lungs",
+   "rgb": "b98a86",
+   "fine": 18000,
+   "coarse": 900
+  },
+  {
+   "id": "arteries",
+   "name": "Arteries",
+   "rgb": "ef3b4f",
+   "fine": 12000,
+   "coarse": 900
+  },
+  {
+   "id": "veins",
+   "name": "Veins",
+   "rgb": "9b6fd0",
+   "fine": 9000,
+   "coarse": 600
+  }
+ ],
+ "meshes": [
+  {
+   "name": "cerebrum",
+   "layer": "brain",
+   "ids": [
+    "BP49",
+    "BP50",
+    "BP51",
+    "FMA72653",
+    "FMA72654",
+    "FMA72655",
+    "FMA72656",
+    "FMA72661",
+    "FMA72662",
+    "FMA72665",
+    "FMA72666",
+    "FMA72667",
+    "FMA72668",
+    "FMA72669",
+    "FMA72670",
+    "FMA72685",
+    "FMA72686",
+    "FMA72687",
+    "FMA72688",
+    "FMA72689",
+    "FMA72690",
+    "FMA72701",
+    "FMA72702",
+    "FMA72705",
+    "FMA72706",
+    "FMA72717",
+    "FMA72718",
+    "FMA72800",
+    "FMA72801",
+    "FMA72804",
+    "FMA72805",
+    "FMA72975",
+    "FMA72976",
+    "FMA72977",
+    "FMA72978"
+   ]
+  },
+  {
+   "name": "cerebellum",
+   "layer": "brain",
+   "ids": [
+    "FMA67944"
+   ]
+  },
+  {
+   "name": "brainstem",
+   "layer": "brain",
+   "ids": [
+    "FMA61993nsn",
+    "FMA62004",
+    "FMA62394",
+    "FMA67943"
+   ]
+  },
+  {
+   "name": "heart wall",
+   "layer": "heart",
+   "ids": [
+    "FMA7274"
+   ]
+  },
+  {
+   "name": "lungs",
+   "layer": "lungs",
+   "ids": [
+    "FMA7333",
+    "FMA7337",
+    "FMA7370",
+    "FMA7371",
+    "FMA7383"
+   ]
+  },
+  {
+   "name": "airways",
+   "layer": "lungs",
+   "ids": [
+    "FMA7394",
+    "FMA7409"
+   ]
+  },
+  {
+   "name": "aorta",
+   "layer": "arteries",
+   "ids": [
+    "FMA3736",
+    "FMA3768",
+    "FMA3784"
+   ]
+  },
+  {
+   "name": "arteries",
+   "layer": "arteries",
+   "ids": [
+    "FMA14749",
+    "FMA14750",
+    "FMA14752",
+    "FMA14753",
+    "FMA14765",
+    "FMA14766",
+    "FMA14768",
+    "FMA14771",
+    "FMA14773",
+    "FMA18806",
+    "FMA18807",
+    "FMA18809",
+    "FMA18810",
+    "FMA3802",
+    "FMA3818",
+    "FMA3840nsn",
+    "FMA3862nsn",
+    "FMA3895",
+    "FMA3932nsn",
+    "FMA3941",
+    "FMA3953",
+    "FMA4058",
+    "FMA4685",
+    "FMA4694",
+    "FMA50737",
+    "FMA71669",
+    "FMA71670",
+    "FMA76994"
+   ]
+  },
+  {
+   "name": "pulmonary artery",
+   "layer": "arteries",
+   "ids": [
+    "FMA66326"
+   ],
+   "rgb": "9b6fd0"
+  },
+  {
+   "name": "venae cavae",
+   "layer": "veins",
+   "ids": [
+    "FMA10951",
+    "FMA4720"
+   ]
+  },
+  {
+   "name": "veins",
+   "layer": "veins",
+   "ids": [
+    "FMA14331",
+    "FMA14332",
+    "FMA14335",
+    "FMA14336",
+    "FMA18885",
+    "FMA18886",
+    "FMA18887",
+    "FMA18888",
+    "FMA21387",
+    "FMA21388",
+    "FMA4706",
+    "FMA4707",
+    "FMA4713",
+    "FMA4751",
+    "FMA4754",
+    "FMA4755",
+    "FMA4761",
+    "FMA4762",
+    "FMA4763"
+   ]
+  },
+  {
+   "name": "pulmonary veins",
+   "layer": "veins",
+   "ids": [
+    "FMA66643"
+   ],
+   "rgb": "ef3b4f"
+  },
+  {
+   "name": "skull",
+   "layer": "skeleton",
+   "ids": [
+    "FMA52734",
+    "FMA52735",
+    "FMA52736",
+    "FMA52738",
+    "FMA52739",
+    "FMA52740",
+    "FMA52748",
+    "FMA52749",
+    "FMA52788",
+    "FMA52789",
+    "FMA52892",
+    "FMA52893",
+    "FMA53645",
+    "FMA53646",
+    "FMA53647",
+    "FMA53648",
+    "FMA53649",
+    "FMA53650",
+    "FMA53655",
+    "FMA53656",
+    "FMA9710"
+   ]
+  },
+  {
+   "name": "spine",
+   "layer": "skeleton",
+   "ids": [
+    "FMA10014",
+    "FMA10037",
+    "FMA10059",
+    "FMA10081",
+    "FMA10458",
+    "FMA12519",
+    "FMA12520",
+    "FMA12521",
+    "FMA12522",
+    "FMA12523",
+    "FMA12524",
+    "FMA12525",
+    "FMA13072",
+    "FMA13073",
+    "FMA13074",
+    "FMA13075",
+    "FMA13076",
+    "FMA13495",
+    "FMA13500",
+    "FMA13501",
+    "FMA13502",
+    "FMA13503",
+    "FMA13504",
+    "FMA13505",
+    "FMA13506",
+    "FMA13507",
+    "FMA13508",
+    "FMA13509",
+    "FMA13896",
+    "FMA13897",
+    "FMA13898",
+    "FMA13899",
+    "FMA13900",
+    "FMA16033",
+    "FMA16034",
+    "FMA16035",
+    "FMA16036",
+    "FMA16037",
+    "FMA16202",
+    "FMA25058",
+    "FMA9165",
+    "FMA9187",
+    "FMA9209",
+    "FMA9248",
+    "FMA9922",
+    "FMA9945",
+    "FMA9968",
+    "FMA9991"
+   ]
+  },
+  {
+   "name": "ribcage",
+   "layer": "skeleton",
+   "ids": [
+    "BP24",
+    "BP28",
+    "FMA7486",
+    "FMA7487",
+    "FMA7488",
+    "FMA7857",
+    "FMA7875",
+    "FMA7882",
+    "FMA7886",
+    "FMA7909",
+    "FMA7913",
+    "FMA7957",
+    "FMA7976",
+    "FMA7987",
+    "FMA8005",
+    "FMA8012",
+    "FMA8031",
+    "FMA8039",
+    "FMA8058",
+    "FMA8066",
+    "FMA8070",
+    "FMA8093",
+    "FMA8112",
+    "FMA8148",
+    "FMA8167",
+    "FMA8175",
+    "FMA8194",
+    "FMA8202",
+    "FMA8221",
+    "FMA8229",
+    "FMA8248",
+    "FMA8256",
+    "FMA8275",
+    "FMA8283",
+    "FMA8310",
+    "FMA8364",
+    "FMA8391",
+    "FMA8445",
+    "FMA8472",
+    "FMA8531",
+    "FMA8532",
+    "FMA8533",
+    "FMA8534"
+   ]
+  },
+  {
+   "name": "pelvis",
+   "layer": "skeleton",
+   "ids": [
+    "FMA16586",
+    "FMA16587"
+   ]
+  },
+  {
+   "name": "arm bones",
+   "layer": "skeleton",
+   "ids": [
+    "FMA13322",
+    "FMA13323",
+    "FMA13395",
+    "FMA13396",
+    "FMA23130",
+    "FMA23131",
+    "FMA23464",
+    "FMA23465",
+    "FMA23467",
+    "FMA23468"
+   ]
+  },
+  {
+   "name": "leg bones",
+   "layer": "skeleton",
+   "ids": [
+    "FMA24474",
+    "FMA24475",
+    "FMA24477",
+    "FMA24478",
+    "FMA24480",
+    "FMA24481",
+    "FMA24486",
+    "FMA24487"
+   ]
+  },
+  {
+   "name": "feet",
+   "layer": "skeleton",
+   "ids": [
+    "FMA230986",
+    "FMA230988",
+    "FMA24482",
+    "FMA24483",
+    "FMA24497",
+    "FMA24498",
+    "FMA24500",
+    "FMA24501",
+    "FMA24507",
+    "FMA24508",
+    "FMA24509",
+    "FMA24510",
+    "FMA24511",
+    "FMA24512",
+    "FMA24513",
+    "FMA24514",
+    "FMA24515",
+    "FMA24516",
+    "FMA24521",
+    "FMA24522",
+    "FMA24523",
+    "FMA24524",
+    "FMA24525",
+    "FMA24526",
+    "FMA24528",
+    "FMA24529",
+    "FMA32634",
+    "FMA32635",
+    "FMA32636",
+    "FMA32637",
+    "FMA32638",
+    "FMA32639",
+    "FMA32640",
+    "FMA32641",
+    "FMA32642",
+    "FMA32643",
+    "FMA32644",
+    "FMA32645",
+    "FMA32646",
+    "FMA32647",
+    "FMA32650",
+    "FMA32651",
+    "FMA32652",
+    "FMA32653",
+    "FMA32654",
+    "FMA32655",
+    "FMA32656",
+    "FMA32657",
+    "FMA32658",
+    "FMA32659",
+    "FMA43253",
+    "FMA43254",
+    "FMA45097",
+    "FMA45098"
+   ]
+  },
+  {
+   "name": "left kidney",
+   "layer": null,
+   "ids": [
+    "FMA7205"
+   ]
+  },
+  {
+   "name": "right kidney",
+   "layer": null,
+   "ids": [
+    "FMA7204"
+   ]
+  },
+  {
+   "name": "liver",
+   "layer": null,
+   "ids": [
+    "FMA7197"
+   ]
+  },
+  {
+   "name": "gut",
+   "layer": null,
+   "ids": [
+    "FMA7207",
+    "FMA7208"
+   ]
+  },
+  {
+   "name": "stomach",
+   "layer": null,
+   "ids": [
+    "FMA7148"
+   ]
+  }
+ ]
+}
