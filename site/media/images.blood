@@ -73,6 +73,26 @@ priv fn crop(img: image.Image, x: u32, y: u32, w: u32, h: u32) -> image.Image {
     image.Image { w, h, pixels: move pixels }
 }
 
+/// A social card whole on 192 by 120: its title sits at the left edge, so nothing is cut off.
+/// The bands above and below take the colour of its corner.
+pub fn card_thumbnail(img: image.Image) -> Picture fails { image.Error } {
+    let w = img.w.to_u64()
+    if w == 0u64 { fail image.Error.Unsupported }
+    let tall = img.h.to_u64() * THUMB_W.to_u64() / w
+    if tall == 0u64 || tall > THUMB_H.to_u64() { return thumbnail(img)? }
+    let corner: Vec<u8> = [img.pixels[0u64], img.pixels[1u64], img.pixels[2u64], img.pixels[3u64]]
+    let small = image.resample(img, THUMB_W, tall.to_u32(), .Lanczos)?
+    let top = (THUMB_H.to_u64() - tall) / 2u64
+    let pixels: Vec<u8> = []
+    for row in 0..THUMB_H.to_u64() {
+        let inside = row >= top && row < top + tall
+        for i in 0..(THUMB_W.to_u64() * 4u64) {
+            pixels.push(if inside { small.pixels[(row - top) * THUMB_W.to_u64() * 4u64 + i] } else { corner[i % 4u64] })
+        }
+    }
+    encode_best(image.Image { w: THUMB_W, h: THUMB_H, pixels: move pixels })?
+}
+
 /// Fills 192 by 120: the middle of a wide picture, the top of a tall one.
 pub fn thumbnail(img: image.Image) -> Picture fails { image.Error } {
     let w = img.w.to_u64()

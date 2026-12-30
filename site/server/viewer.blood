@@ -10,6 +10,8 @@ pub struct Frame {
     pub h: u64 = 0u64
     pub is_video: bool = false
     pub poster: str = ""
+    /// Where a click on the picture leads.
+    pub link: str = ""
 }
 
 priv fn url(file: str) -> str { "/media/${file}" }
@@ -29,7 +31,7 @@ pub fn short_date(day: str) -> str {
     "${d} ${month_name(parts[1u64])}"
 }
 
-/// The video first, then the README's pictures, then the screenshots.
+/// The video first, then the README's pictures, the screenshots and GitHub's card.
 pub fn slides_of(m: manifest.Media) -> Vec<Frame> {
     let out: Vec<Frame> = []
     if m.video is .Some(video) {
@@ -38,13 +40,16 @@ pub fn slides_of(m: manifest.Media) -> Vec<Frame> {
     for i in 0..m.slides.len() {
         let s = m.slides[i].clone()
         let caption = if s.alt.is_empty() { "From the README" } else { s.alt.clone() }
-        out.push(Frame { file: s.file.clone(), caption, w: s.w, h: s.h })
+        out.push(Frame { file: s.file.clone(), caption, w: s.w, h: s.h, link: s.link.clone() })
     }
     if m.shot_site is .Some(shot) {
         out.push(Frame { file: shot.file.clone(), caption: "Website, ${short_date(shot.taken)}", w: 1280u64, h: 800u64 })
     }
     if m.shot_x is .Some(shot) {
         out.push(Frame { file: shot.file.clone(), caption: "Post on X, ${short_date(shot.taken)}" })
+    }
+    if !m.card.is_empty() {
+        out.push(Frame { file: m.card.clone(), caption: "GitHub card", w: 1200u64, h: 600u64 })
     }
     out
 }
@@ -88,6 +93,7 @@ priv fn media_link(m: manifest.Media, slug: str, mut v: web.View<web.Empty>) {
     if m.video is .Some(_) { words.push("video") }
     if m.shot_site is .Some(_) { words.push("site shot") }
     if m.shot_x is .Some(_) { words.push("post shot") }
+    if !m.card.is_empty() { words.push("GitHub card") }
     v.link("#v-${slug}", class: "media-line") { v =>
         for i in 0..words.len() { word(words[i].clone(), mut v) }
     }
@@ -117,6 +123,14 @@ priv fn media_element(f: Frame, mut v: web.View<web.Empty>) {
         }
         return
     }
+    if f.link.is_empty() {
+        picture(f, mut v)
+    } else {
+        v.link(f.link, class: "watch", label: "Watch on YouTube") { v => picture(f, mut v) }
+    }
+}
+
+priv fn picture(f: Frame, mut v: web.View<web.Empty>) {
     v.el("img") { v =>
         v.attr("src", url(f.file))
         v.attr("loading", "lazy")

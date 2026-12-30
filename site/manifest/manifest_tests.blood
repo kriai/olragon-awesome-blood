@@ -7,11 +7,12 @@ test "a manifest survives a round trip, and missing parts stay missing" {
         slides: [Slide { file: "o--r/slide-2.jpg", alt: "a \"screen\"", w: 800u64, h: 500u64 }],
         video: .Some(Video { file: "o--r/video-3.mp4", poster: "o--r/slide-2.jpg" }),
         shot_site: .Some(SiteShot { file: "o--r/site-4.jpg", file2x: "o--r/site2x-5.jpg", taken: "2026-12-30" }),
+        card: "o--r/card-6.jpg",
     }
     let m = Manifest { entries: [move one] }
     let back = parse(encode(m))?
     assert back == m
-    assert files(back.entries[0u64]).len() == 6u64
+    assert files(back.entries[0u64]).len() == 7u64
     let bare = parse(r#"{"entries":[{"key":"o/r"}]}"#)?
     assert bare.entries[0u64].video is .None
     assert bare.entries[0u64].slides.is_empty()

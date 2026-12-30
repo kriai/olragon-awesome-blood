@@ -8,6 +8,8 @@ pub struct Slide {
     pub file: str
     /// The alt text of the README.
     pub alt: str = ""
+    /// Where the picture leads, when it stands for a video elsewhere.
+    pub link: str = ""
     pub w: u64 = 0u64
     pub h: u64 = 0u64
 }
@@ -42,6 +44,8 @@ pub struct Media {
     pub video: Option<Video> = .None
     pub shot_site: Option<SiteShot> = .None
     pub shot_x: Option<PostShot> = .None
+    /// GitHub's social card of the repository; the last slide.
+    pub card: str = ""
 }
 
 @derive(std.Json, Eq, Show)
@@ -120,5 +124,6 @@ pub fn files(m: Media) -> Vec<str> {
         if !s.file2x.is_empty() { out.push(s.file2x.clone()) }
     }
     if m.shot_x is .Some(p) { out.push(p.file.clone()) }
+    if !m.card.is_empty() { out.push(m.card.clone()) }
     out
 }

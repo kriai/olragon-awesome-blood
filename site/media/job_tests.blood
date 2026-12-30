@@ -1,0 +1,109 @@
+namespace awesome_blood.media
+
+/// A plain grey picture, encoded.
+priv fn picture_bytes(w: u32, h: u32, shade: u8) -> Vec<u8> {
+    let pixels: Vec<u8> = []
+    for _ in 0..(w.to_u64() * h.to_u64() * 4u64) { pixels.push(shade) }
+    let done: Result<Vec<u8>, image.Error> = try { image.webp_encode(image.Image { w, h, pixels: move pixels })? }
+    match move done {
+        .Ok(bytes) => bytes,
+        .Err(_) => Vec.new(),
+    }
+}
+
+priv fn serve(path: str, move body: Vec<u8>) needs { http.ClientStubCtrl } {
+    http.ClientStubCtrl.add_route(http.StubRoute {
+        matcher: .Target { target: path.clone() },
+        reply: .Ok { status: 200u16, headers: http.ClientHeaders.new(), body: move body },
+    })
+}
+
+priv fn text_bytes(text: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for i in 0..text.len() { out.push(text.byte(i)) }
+    out
+}
+
+priv fn entry(path: str) -> catalog.Entry {
+    catalog.Entry { section: "s", repo: "o/r", path: path.clone(), desc: "x" }
+}
+
+priv fn read(mut run: Run, path: str, previous: manifest.Media) -> manifest.Media needs {
+    http.Client, std.sys.Clock, std.sys.Fs
+} {
+    let made = manifest.Media { key: "o/r" }
+    provide { Shooter.None } { made = collect(mut run, entry(path), previous) }
+    made
+}
+
+priv fn fresh_run() -> Run { Run { store: Store { root: "m" }, today: "2026-12-30" } }
+
+priv fn blank() -> manifest.Media { manifest.Media { key: "o/r" } }
+
+test "an entry with no picture gets GitHub's card, as its thumbnail and its slide" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        provide { http.Client.Stub(.empty()) } {
+            http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 404u16 }))
+            serve("/1/o/r", picture_bytes(1200u32, 600u32, 90u8))
+            let run = fresh_run()
+            let got = read(mut run, "", blank())
+            assert got.thumb.starts_with("o--r/thumb-")
+            assert got.card.starts_with("o--r/card-")
+            assert got.slides.is_empty()
+            // A folder of the same repository asks nothing again.
+            http.ClientStubCtrl.clear_requests()
+            let part = read(mut run, "p", blank())
+            assert part.card.starts_with("o--r--p/card-")
+            assert http.ClientStubCtrl.requests().len() == 1u64
+        }
+    }
+}
+
+test "a README picture is the thumbnail, the card only the last slide" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        provide { http.Client.Stub(.empty()) } {
+            http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 404u16 }))
+            serve("/o/r/HEAD/README.md", text_bytes("![shot](a.webp)\nhttps://youtu.be/abcdefghijk\n"))
+            serve("/o/r/HEAD/a.webp", picture_bytes(400u32, 300u32, 200u8))
+            serve("/vi/abcdefghijk/hqdefault.jpg", picture_bytes(480u32, 360u32, 200u8))
+            serve("/1/o/r", picture_bytes(1200u32, 600u32, 90u8))
+            let run = fresh_run()
+            let got = read(mut run, "", blank())
+            assert got.slides.len() == 2u64
+            assert got.slides[0u64].alt == "shot"
+            assert got.slides[1u64].link == "https://www.youtube.com/watch?v=abcdefghijk"
+            assert !got.card.is_empty()
+            let only_card = read(mut run, "gone", blank())
+            assert got.thumb["o--r/".len()..got.thumb.len()] != only_card.thumb["o--r--gone/".len()..only_card.thumb.len()]
+        }
+    }
+}
+
+test "a site shot kept from an earlier run comes before the card" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        provide { http.Client.Stub(.empty()) } {
+            http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 404u16 }))
+            serve("/1/o/r", picture_bytes(1200u32, 600u32, 90u8))
+            let run = fresh_run()
+            let file = save(run.store, "o--r", "site", picture_bytes(1280u32, 800u32, 200u8).view_of(), "webp")
+            let previous = manifest.Media { key: "o/r", shot_site: .Some(manifest.SiteShot { file: file.clone(), taken: "2026-12-29" }) }
+            let got = read(mut run, "", previous)
+            let shot_thumb = thumb_of_file(run.store, "o--r", file)
+            assert !shot_thumb.is_empty()
+            assert got.thumb == shot_thumb
+        }
+    }
+}
+
+test "a card that cannot be fetched keeps the one we have" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        provide { http.Client.Stub(.empty()) } {
+            http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 429u16 }))
+            let run = fresh_run()
+            let previous = manifest.Media { key: "o/r", thumb: "o--r/thumb-1.webp", card: "o--r/card-1.webp" }
+            let got = read(mut run, "", previous)
+            assert got.card == "o--r/card-1.webp"
+            assert got.thumb == "o--r/thumb-1.webp"
+        }
+    }
+}

@@ -51,7 +51,7 @@ test "/how with a manifest and no screenshot names the job and no browser" {
     provide { std.sys.Host } { page = how_html(.Read) }
     assert page.contains(">media job<")
     assert page.contains("READMEs, once a day")
-    assert page.contains("for pictures and videos, once a day.")
+    assert page.contains("videos and GitHub card, once a day.")
     assert !page.contains("headless browser")
     assert !page.contains("Zig on V8")
     assert !page.contains("Screenshots")

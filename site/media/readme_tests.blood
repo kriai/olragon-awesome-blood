@@ -25,3 +25,14 @@ test "pictures, tags and videos are found; badges and code are not" {
     assert found[0u64].alt == "The editor"
     assert found[2u64].alt == "Three"
 }
+
+test "video posters and YouTube videos follow the pictures" {
+    let text = "[watch](https://www.youtube.com/watch?v=abcdefghijk&t=3)\n<video src=\"v.mp4\" poster=\"p.png\"></video>\n![one](a.png)\n[![demo](https://img.youtube.com/vi/ZYXWVUTSRQP/0.jpg)](https://youtu.be/ZYXWVUTSRQP)\n```\nhttps://youtu.be/11111111111\n```\n"
+    let found = media_refs(text, base())
+    let urls: Vec<str> = []
+    for i in 0..found.len() { urls.push(found[i].url.clone()) }
+    let raw = "https://raw.githubusercontent.com/o/r/HEAD"
+    assert urls == ["${raw}/v.mp4", "${raw}/a.png", "https://img.youtube.com/vi/ZYXWVUTSRQP/0.jpg", "${raw}/p.png", "https://img.youtube.com/vi/abcdefghijk/hqdefault.jpg"]
+    assert found[2u64].link == "https://www.youtube.com/watch?v=ZYXWVUTSRQP"
+    assert found[4u64].link == "https://www.youtube.com/watch?v=abcdefghijk"
+}

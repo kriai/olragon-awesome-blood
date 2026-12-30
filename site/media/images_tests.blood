@@ -15,3 +15,11 @@ test "a thumbnail is 192 by 120 from any shape" {
     assert thumb.w == 192u64
     assert thumb.h == 120u64
 }
+
+test "a card is whole on its thumbnail" {
+    let pixels: Vec<u8> = []
+    for _ in 0..(400u64 * 200u64 * 4u64) { pixels.push(255u8) }
+    let thumb = card_thumbnail(image.Image { w: 400u32, h: 200u32, pixels: move pixels })?
+    assert thumb.w == 192u64
+    assert thumb.h == 120u64
+}

@@ -23,7 +23,7 @@ priv fn alt(pictures: Pictures, counted: bool) -> str {
     let read = if counted { "the machine, its data files and vApp Analytics" } else { "the machine and its data files" }
     let core = "You reach an edge over HTTPS, the edge reaches one Blood binary, which reads ${read}, and sends a reading back to your page every second."
     if pictures == .Unrun { return core.clone() }
-    let job = "Once a day a media job reads each README for pictures and videos"
+    let job = "Once a day a media job collects each README's pictures and videos and GitHub's card of the repository"
     if pictures == .Shot { "${core} ${job}, and takes screenshots with a headless browser." } else { "${core} ${job}." }
 }
 
@@ -170,7 +170,7 @@ priv fn pieces(media: bool, counted: bool, engine: Option<siteconf.Engine>, mach
         piece(mut v, "/proc readers", "Processor, memory, disk and network are read from the Linux files that hold them.")
         if counted { piece(mut v, "vApp Analytics", "Visitor totals, fetched every 30 seconds with a read-only key.") }
         if media {
-            piece(mut v, "The media job", "A second Blood program that reads every project's README for pictures and videos, once a day.")
+            piece(mut v, "The media job", "A second Blood program that collects every project's README pictures, videos and GitHub card, once a day.")
             if engine is .Some(e) { screenshots(e, mut v) }
         }
         if !machine.is_empty() { piece(mut v, "The machine", machine) }

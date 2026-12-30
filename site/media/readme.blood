@@ -5,6 +5,8 @@ namespace awesome_blood.media
 pub struct Ref {
     pub url: str
     pub alt: str
+    /// Where the picture leads when it stands for something else (a YouTube video).
+    pub link: str = ""
 }
 
 /// Where the README's relative addresses start from.
@@ -157,9 +159,64 @@ priv fn html_refs(line: str, base: Base, mut out: Vec<Ref>) {
     }
 }
 
-/// Every reference of a README in the order it is written, code blocks left out.
+priv fn id_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '-'
+}
+
+/// The video id at `at`: eleven letters, digits, `_` or `-`, or `""`.
+priv fn video_id(text: str, at: u64) -> str {
+    let end = at
+    while end < text.len() && id_byte(text.byte(end)) { end += 1u64 }
+    if end - at != 11u64 { "" } else { text[(at)..(end)].clone() }
+}
+
+/// The ids of the YouTube videos one line links to.
+priv fn youtube_ids(line: str, mut out: Vec<str>) {
+    for opening in ["youtu.be/", "youtube.com/embed/", "youtube.com/shorts/", "youtube.com/watch?v=", "youtube-nocookie.com/embed/"] {
+        let from = 0u64
+        while index_from(line, opening, from) is .Some(at) {
+            from = at + opening.len()
+            let id = video_id(line, from)
+            if !id.is_empty() && !out.contains(id) { out.push(id.clone()) }
+        }
+    }
+}
+
+/// The poster of each `<video>` tag of one line.
+priv fn poster_refs(line: str, base: Base, mut out: Vec<Ref>) {
+    let from = 0u64
+    while index_from(line, "<video ", from) is .Some(at) {
+        let end = index_from(line, ">", at) ?? line.len()
+        from = at + 7u64
+        add(mut out, base, attribute(line[(at)..(end)], "poster"), "")
+    }
+}
+
+/// A still for each video, after the pictures. A README that already shows the still gets the
+/// link on its own picture instead of a second copy.
+priv fn add_stills(mut out: Vec<Ref>, ids: [str]) {
+    for n in 0..ids.len() {
+        let watch = "https://www.youtube.com/watch?v=${ids[n]}"
+        let shown = false
+        for i in 0..out.len() {
+            if out[i].url.contains("/vi/${ids[n]}/") {
+                let picture = out[i].clone()
+                out[i] = Ref { url: picture.url.clone(), alt: picture.alt.clone(), link: watch.clone() }
+                shown = true
+            }
+        }
+        if !shown {
+            out.push(Ref { url: "https://img.youtube.com/vi/${ids[n]}/hqdefault.jpg", alt: "Video on YouTube", link: watch.clone() })
+        }
+    }
+}
+
+/// Every reference of a README, code blocks left out: the pictures and videos in the order they
+/// are written, then the posters of videos, then a still for each YouTube video.
 pub fn media_refs(text: str, base: Base) -> Vec<Ref> {
     let out: Vec<Ref> = []
+    let posters: Vec<Ref> = []
+    let ids: Vec<str> = []
     let lines = text.split("\n")
     let fenced = false
     for i in 0..lines.len() {
@@ -169,6 +226,8 @@ pub fn media_refs(text: str, base: Base) -> Vec<Ref> {
             continue
         }
         if fenced { continue }
+        youtube_ids(line, mut ids)
+        poster_refs(line, base, mut posters)
         if line.starts_with("https://") && !line.contains(" ") && is_video_link(line) {
             add(mut out, base, line, "")
             continue
@@ -176,5 +235,13 @@ pub fn media_refs(text: str, base: Base) -> Vec<Ref> {
         markdown_refs(line, base, mut out)
         html_refs(line, base, mut out)
     }
+    for i in 0..posters.len() {
+        let seen = false
+        for j in 0..out.len() {
+            if out[j].url == posters[i].url { seen = true }
+        }
+        if !seen { out.push(posters[i].clone()) }
+    }
+    add_stills(mut out, ids.view_of())
     out
 }
