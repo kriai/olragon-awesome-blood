@@ -114,7 +114,7 @@ try {
   await Bun.sleep(600);
   const error = await run(`document.querySelector(".flow-error").textContent`);
   check(/^Line \d\d+: no point has the id 999\./.test(error), `broken path: ${error}`);
-  check((await stage()).ink > 500, "broken path: the body is still drawn");
+  check(/[1-9][\d,]* triangles/.test(await status()), "broken path: the body is still drawn");
   await shot("flow-error-1440");
 
   await open("/body/editor?beat=0&view=svg&set=1&part=heart&part=arteries&part=veins&vessels=1");
