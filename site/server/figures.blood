@@ -1,0 +1,87 @@
+/// The server's own numbers, all read while it runs.
+namespace awesome_blood.server
+
+/// Baked in at build time; a test holds it to the workspace's toolchain.
+pub const BLOOD_VERSION: str = "0.0.26"
+
+/// What is measured once, because the files do not change while the server runs.
+@derive(Copy)
+pub struct Sizes {
+    pub wasm: u64 = 0u64
+    pub wasm_br: u64 = 0u64
+    pub js_br: u64 = 0u64
+}
+
+priv fn file_len(path: str) -> u64 needs { std.sys.Fs } {
+    let found: Result<std.sys.Stat, std.sys.IoError> = try { std.sys.Fs.stat(path)? }
+    if found is .Ok(stat) { stat.len } else { 0u64 }
+}
+
+/// The brotli copy made at startup, or the file itself when it was too small for one.
+priv fn br_len(path: str) -> u64 needs { std.sys.Fs } {
+    let n = file_len("${path}.br")
+    if n > 0u64 { n } else { file_len(path) }
+}
+
+pub fn measure_sizes(assets_dir: str) -> Sizes needs { std.sys.Fs } {
+    Sizes {
+        wasm: file_len("${assets_dir}/island.wasm"),
+        wasm_br: br_len("${assets_dir}/island.wasm"),
+        js_br: br_len("${assets_dir}/blood-boot.min.js") + br_len("${assets_dir}/blood-net.min.js"),
+    }
+}
+
+/// `VmRSS:    1234 kB` of `/proc/self/status`, in bytes; 0 when there is none.
+pub fn parse_resident(status: str) -> u64 {
+    let lines = status.split("\n")
+    for i in 0..lines.len() {
+        if !lines[i].starts_with("VmRSS:") { continue }
+        let words = lines[i].split(" ")
+        for j in 1..words.len() {
+            let n = std.num.parse_u64(words[j].trim()) ?? 0u64
+            if n > 0u64 { return n * 1024u64 }
+        }
+    }
+    0u64
+}
+
+priv fn binary_len() -> u64 needs { std.sys.Fs } {
+    let found: Result<u64, std.sys.IoError> = try {
+        let path = std.sys.Fs.read_link("/proc/self/exe")?
+        std.sys.Fs.stat(path)?.len
+    }
+    found.ok().unwrap_or(0u64)
+}
+
+pub shareable service Figures {
+    fn count_request()
+    fn set_page_size(bytes: u64)
+    fn read() -> model.Figures
+}
+
+/// `started` is the monotonic clock at startup, in nanoseconds.
+pub layer Figures.Live(
+    sizes: Sizes,
+    started: u64,
+): Figures needs { std.sys.Fs, std.sys.Clock } {
+    let requests: std.sync.Atomic<u64> = std.sync.Atomic.new(0u64)
+    let page: std.sync.Atomic<u64> = std.sync.Atomic.new(0u64)
+
+    fn count_request() { let _ = requests.fetch_add(1u64, .Relaxed) }
+
+    fn set_page_size(bytes: u64) { page.store(bytes, .Relaxed) }
+
+    fn read() -> model.Figures {
+        model.Figures {
+            binary: binary_len(),
+            wasm: sizes.wasm,
+            wasm_br: sizes.wasm_br,
+            js_br: sizes.js_br,
+            page_gz: page.load(.Relaxed),
+            resident: parse_resident(std.sys.Fs.read_text("/proc/self/status") ?? ""),
+            requests: requests.load(.Relaxed),
+            up_s: std.sys.Clock.now().saturating_sub(started) / 1000000000u64,
+            blood: BLOOD_VERSION.clone(),
+        }
+    }
+}

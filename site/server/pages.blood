@@ -65,6 +65,7 @@ priv fn document(version: str, meta: PageMeta, body: (mut web.View<web.Empty>) -
 priv fn footer(mut v: web.View<web.Empty>) {
     v.footer { v =>
         v.p(class: "footer-links") { v =>
+            v.link("/how") { v => v.text("How this site works") }
             v.link(SOURCE_URL) { v => v.text("Source on GitHub") }
             v.link(CONTRIBUTING_URL) { v => v.text("Add a project") }
             v.link("https://creativecommons.org/publicdomain/zero/1.0/") { v => v.text("CC0") }

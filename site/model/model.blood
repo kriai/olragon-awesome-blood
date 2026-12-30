@@ -68,10 +68,30 @@ pub struct Visits {
     pub countries: Vec<Row> = []
 }
 
+/// What the server says about itself on /how. Sizes are bytes; 0 means it could not be read.
+@derive(Eq, Show, Default, std.Json, web.Wire)
+pub struct Figures {
+    pub binary: u64 = 0u64
+    pub wasm: u64 = 0u64
+    pub wasm_br: u64 = 0u64
+    pub js_br: u64 = 0u64
+    /// The /how page as sent, gzipped.
+    pub page_gz: u64 = 0u64
+    pub resident: u64 = 0u64
+    pub requests: u64 = 0u64
+    /// Seconds since the server started.
+    pub up_s: u64 = 0u64
+    pub blood: str = ""
+}
+
 /// The latest reading and the last `RING` points, oldest first.
 @derive(Eq, Show, Default, std.Json, web.Wire)
 pub struct Snapshot {
     pub now: Sample = Sample {}
+    /// The reading before `now`, to tell which numbers changed.
+    pub prev: Sample = Sample {}
+    /// Counts the readings; its parity restarts the small animations.
+    pub beat: u64 = 0u64
     pub ring: Vec<Point> = []
     /// `.None` until there is a source of numbers; the page then has no visitors section.
     pub visits: Option<Visits> = .None
@@ -96,5 +116,7 @@ pub fn advance(mut snap: Snapshot, move now: Sample) {
         let kept = snap.ring.slice(n - RING, n)
         snap.ring = move kept
     }
+    snap.prev = snap.now.clone()
     snap.now = move now
+    snap.beat += 1u64
 }

@@ -1,5 +1,5 @@
 /// `data/entries.json`, the one source of the list (the README is built from the same file).
-namespace awesome_blood.server
+namespace catalog
 
 @derive(std.Json)
 pub struct Section {
@@ -15,6 +15,8 @@ pub struct Entry {
     pub path: str = ""
     pub name: str = ""
     pub site: str = ""
+    /// The post on X that announced it.
+    pub x: str = ""
     pub desc: str
 }
 

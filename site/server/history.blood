@@ -20,11 +20,12 @@ pub const TOPIC: str = "vitals"
 pub const TICK_MS: u64 = 1000u64
 
 /// Reads the machine once a second and sends the reading to every open `/events`.
-pub layer Sampler: http.Ticker needs { vitals.Vitals, History, http.SseHub } {
+pub layer Sampler: http.Ticker needs { vitals.Vitals, History, Figures, http.SseHub } {
     fn on_tick(now_ms: u64) -> http.TickAction {
         let sample = vitals.Vitals.read(now_ms)
         History.add(sample)
         let _ = http.SseHub.publish(TOPIC, .{ event: ui.EVENT_SAMPLE, data: std.json.encode(sample) })
+        let _ = http.SseHub.publish(TOPIC, .{ event: ui.EVENT_FIGURES, data: std.json.encode(Figures.read()) })
         .Continue
     }
 }

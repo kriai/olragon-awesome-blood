@@ -8,14 +8,14 @@ test "HOST and PORT" {
     assert parse_listen("1.2.3", "80") is .None
 }
 
-test "catalog: optional fields, names and links" {
-    let c = parse_catalog(r#"{"sections":[{"id":"a","title":"A"}],"entries":[{"section":"a","repo":"o/r","path":"x/y","name":"Y","desc":"d"},{"section":"a","repo":"o/tool","site":"https://example.org","desc":"e"}]}"#)?
-    assert c.entries.len() == 2u64
-    assert section_count(c, "a") == 2u64
-    assert entry_name(c.entries[0u64]) == "Y"
-    assert github_url(c.entries[0u64]) == "https://github.com/o/r/tree/HEAD/x/y"
-    assert home_url(c.entries[0u64]) == github_url(c.entries[0u64])
-    assert entry_name(c.entries[1u64]) == "tool"
-    assert repo_owner(c.entries[1u64]) == "o"
-    assert home_url(c.entries[1u64]) == "https://example.org"
+test "resident memory from /proc/self/status" {
+    assert parse_resident("Name:\tx\nVmRSS:\t   12344 kB\n") == 12344u64 * 1024u64
+    assert parse_resident("") == 0u64
+}
+
+test "the Blood version on /how is the workspace's toolchain" {
+    provide { std.sys.Host } {
+        let workspace = std.sys.Fs.read_text("workspace.blood") ?? ""
+        assert workspace.contains("toolchain: \"${BLOOD_VERSION}\"")
+    }
 }

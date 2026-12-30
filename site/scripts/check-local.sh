@@ -31,7 +31,7 @@ fi
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 
-for path in / /vitals; do
+for path in / /vitals /how; do
   out="$TMP/page.html"
   code=$(curl -s -o "$out" -w '%{http_code} %{content_type}' "$BASE$path")
   case "$code" in "200 text/html"*) echo "ok $path $code" ;; *) fail "$path answered $code" ;; esac
@@ -56,6 +56,12 @@ PY
 grep -q 'class="trace trace-large"' "$TMP/vitals.html" || fail "no trace on /vitals"
 grep -q '<h2>Visitors</h2>' "$TMP/vitals.html" || fail "no visitors section with the fixture"
 echo "ok /vitals has the trace and the fixture visitors"
+
+curl -s "$BASE/how" >"$TMP/how.html"
+grep -q 'Requests since start' "$TMP/how.html" || fail "no live numbers on /how"
+grep -q 'https://bloodbrowser.context.dev' "$TMP/how.html" || fail "no screenshot engine piece on /how"
+grep -q 'href="/how"' "$TMP/home.html" || fail "/ does not link /how"
+echo "ok /how has the numbers and the pieces"
 
 curl -s "$BASE/live.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert d["now"] and d["ring"]; print("ok /live.json, ring of", len(d["ring"]))' || fail "/live.json"
 

@@ -10,6 +10,7 @@ priv const R_ROBOTS: u32 = 105u32
 priv const R_SITEMAP: u32 = 106u32
 priv const R_ASSET: u32 = 107u32
 priv const R_FAVICON: u32 = 108u32
+priv const R_HOW: u32 = 109u32
 
 /// Scripts: this site, the WebAssembly islands and the two analytics services.
 priv const CSP: str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.googletagmanager.com https://analytics.vapp.vn; connect-src 'self' https://analytics.vapp.vn https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.vappcdn.com; font-src 'self' https://fonts.vappcdn.com https://*.vappcdn.com; img-src 'self' data: https:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -28,10 +29,16 @@ priv fn plain(move body: str, content_type: str, cache: str) -> http.Response {
         .with_header("X-Content-Type-Options", "nosniff")
 }
 
+/// The page states its own size, so it is drawn once to be measured and once to be sent.
+priv fn how_response() -> str needs { Site, Figures } {
+    Figures.set_page_size(std.compress.gzip.compress_level(std.bytes.of_str(how_page(Figures.read())).view_of(), 6u8).len())
+    how_page(Figures.read())
+}
+
 priv fn robots() -> str { "User-agent: *\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml\n" }
 
 priv fn sitemap() -> str {
-    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>${ORIGIN}/</loc></url><url><loc>${ORIGIN}/vitals</loc></url></urlset>\n"
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>${ORIGIN}/</loc></url><url><loc>${ORIGIN}/vitals</loc></url><url><loc>${ORIGIN}/how</loc></url></urlset>\n"
 }
 
 priv fn not_found(req: http.Request) -> http.Response needs { Site } {
@@ -47,11 +54,12 @@ priv fn asset(req: http.Request) -> http.Response needs { Site, std.sys.Fs } {
 }
 
 pub layer Routes: http.Exchange needs {
-    Site, History, visitors.Visitors, http.SseHub, std.sys.Fs
+    Site, History, Figures, visitors.Visitors, http.SseHub, std.sys.Fs
 } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(.Get, "/", R_HOME)?
         b.add(.Get, "/vitals", R_VITALS)?
+        b.add(.Get, "/how", R_HOW)?
         b.add_stream(.Get, "/events", R_EVENTS)?
         b.add(.Get, "/live.json", R_LIVE)?
         b.add(.Get, "/healthz", R_HEALTH)?
@@ -62,6 +70,7 @@ pub layer Routes: http.Exchange needs {
     }
 
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        Figures.count_request()
         if http.unmatched_response(req) is .Some(r) {
             if r.status == 404u16 { return .Reply(not_found(req)) }
             return .Reply(move r)
@@ -69,6 +78,7 @@ pub layer Routes: http.Exchange needs {
         let id = meta.route_id
         if id == R_HOME { return .Reply(html(req, 200u16, home_page(History.snapshot()))) }
         if id == R_VITALS { return .Reply(html(req, 200u16, vitals_page(current()))) }
+        if id == R_HOW { return .Reply(html(req, 200u16, how_response())) }
         if id == R_EVENTS {
             let out = web.http.sse_subscribe(meta.conn_id, TOPIC, 15000u64)
             if out is .Sse { .. } {

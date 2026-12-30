@@ -11,20 +11,22 @@
   --gutter: clamp(16px, 4vw, 48px);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { background: var(--ground); color: var(--plasma); color-scheme: dark; -webkit-text-size-adjust: 100%; }
-body { font: 400 16px/1.55 var(--text); }
+html { background: var(--ground); color: var(--plasma); color-scheme: dark; -webkit-text-size-adjust: 100%; hanging-punctuation: first; scrollbar-color: var(--venous) var(--ground); scrollbar-width: thin; }
+body { font: 400 16px/1.55 var(--text); font-optical-sizing: auto; }
 a { color: var(--arterial); text-underline-offset: 0.18em; }
 a:hover { text-decoration-thickness: 2px; }
-a:focus-visible { outline: 2px solid var(--plasma); outline-offset: 2px; border-radius: 3px; box-shadow: 0 0 0 6px var(--venous); }
+:focus-visible { outline: 1px solid var(--arterial); outline-offset: 3px; border-radius: 3px; box-shadow: 0 0 0 3px var(--ground), 0 0 0 5px var(--venous); }
+::selection { background: color-mix(in srgb, var(--arterial) 35%, transparent); color: var(--plasma); }
 code { font-family: var(--mono); font-size: 0.93em; overflow-wrap: anywhere; }
 h1, h2 { font-family: var(--display); line-height: 1.1; }
+h1, h2, h3 { text-wrap: balance; }
 h1 { font-size: 49px; font-weight: 900; }
 h2 { font-size: 31px; font-weight: 700; margin-bottom: 12px; }
 h3 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
-p, li { max-width: 68ch; }
+p, li { max-width: 68ch; text-wrap: pretty; }
 ul { list-style: none; }
 main { padding: 32px var(--gutter) 64px; }
-.wordmark { font-size: clamp(56px, 11vw, 132px); line-height: 0.92; letter-spacing: -0.01em; text-transform: uppercase; color: var(--arterial); }
+.wordmark { view-transition-name: page-title; font-size: clamp(56px, 11vw, 132px); line-height: 0.92; letter-spacing: -0.01em; text-transform: uppercase; color: var(--arterial); }
 .lead { font-size: 20px; margin: 12px 0 0; }
 
 /* Traces */
@@ -68,7 +70,7 @@ section + section { margin-top: 48px; }
 
 /* Vitals */
 .vitals { max-width: 1100px; }
-.vitals h1 { font-size: clamp(56px, 11vw, 132px); line-height: 0.92; color: var(--plasma); }
+.vitals h1, .how h1 { view-transition-name: page-title; font-size: clamp(56px, 11vw, 132px); line-height: 0.92; color: var(--plasma); }
 .back { font-size: 14px; margin-bottom: 16px; }
 .vitals .lead { margin-bottom: 32px; }
 .block { margin-top: 48px; }
@@ -99,4 +101,81 @@ footer { padding: 24px var(--gutter) 40px; border-top: 1px solid var(--venous); 
 @media (max-width: 599px) {
   .trace-strip { height: 40px; }
   .trace-large { height: 160px; }
+}
+
+/* Paper grain: tooth for the near-black, no request. */
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 9; opacity: 0.03;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+/* The one moment: the trace draws itself, then the newest reading breathes. */
+.pulse { position: relative; view-transition-name: pulse; }
+.trace-strip { animation: draw 900ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+@keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.dot-slot { position: absolute; right: 0; width: 6px; height: 6px; margin-top: -3px; animation: appear 1ms 900ms both; }
+@keyframes appear { from { visibility: hidden; } to { visibility: visible; } }
+.dot { display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--arterial); }
+.beat-a { animation: beat-a 1.2s ease-in-out infinite; }
+.beat-b { animation: beat-b 1.2s ease-in-out infinite; }
+@keyframes beat-a { 50% { transform: scale(1.35); opacity: 0.6; } }
+@keyframes beat-b { 50% { transform: scale(1.35); opacity: 0.6; } }
+[data-bw-hydrated] .dip-a { animation: dip-a 160ms ease-in-out; }
+[data-bw-hydrated] .dip-b { animation: dip-b 160ms ease-in-out; }
+@keyframes dip-a { 50% { opacity: 0.55; } }
+@keyframes dip-b { 50% { opacity: 0.55; } }
+
+/* A capillary grows under the row in hand. */
+.entry { position: relative; }
+.entry::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--arterial); transform: scaleX(0); transform-origin: left; transition: transform 260ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.entry:hover::after, .entry:focus-within::after { transform: none; }
+.entry:hover .name, .entry:focus-within .name { text-decoration-thickness: 2px; }
+.name { text-decoration-thickness: 1px; }
+
+/* Where you are in the list. */
+.rail a { border-left: 2px solid transparent; padding-left: 8px; }
+@supports selector(a:target-current) {
+  .rail ul { scroll-target-group: auto; }
+  .rail a:target-current { color: var(--plasma); border-left-color: var(--arterial); }
+}
+
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; }
+:root:active-view-transition .trace-strip, :root:active-view-transition .dot-slot { animation: none; }
+
+/* How */
+.how { max-width: 1136px; }
+.how h1 { font-size: clamp(56px, 11vw, 132px); line-height: 0.92; color: var(--plasma); }
+.how .lead { max-width: 68ch; }
+.diagram { display: block; width: 100%; max-width: 1040px; margin-top: 40px; font: 400 15px var(--text); }
+.diagram text { fill: var(--plasma); text-anchor: middle; }
+.diagram .note, .diagram .edge-label { fill: var(--dim); font-size: 13px; }
+.diagram .up { text-anchor: middle; transform: rotate(-90deg); transform-box: fill-box; transform-origin: center; }
+.diagram .box { fill: none; stroke: var(--arterial); stroke-width: 1; }
+.diagram .main { stroke-width: 2; }
+.diagram .wire { fill: none; stroke: var(--arterial); stroke-width: 1; }
+.diagram .node, .diagram .beat-x, .diagram .beat-y { fill: var(--venous); }
+.diagram .beat-x, .diagram .beat-y { fill: var(--arterial); }
+.diagram .beat-x { animation: run-x 1s linear infinite; }
+.diagram .beat-y { animation: run-y 1s linear infinite; }
+@keyframes run-x { to { transform: translateX(-375px); } }
+@keyframes run-y { to { transform: translateY(-180px); } }
+.diagram.tall { display: none; max-width: 420px; }
+.pieces dt { font-weight: 700; color: var(--arterial); margin-top: 20px; }
+.pieces dd p + p { margin-top: 8px; }
+.score { border-collapse: collapse; margin: 12px 0; width: 100%; max-width: 68ch; }
+.score th, .score td { padding: 6px 0 6px 12px; border-bottom: 1px solid var(--venous); text-align: left; font-weight: 400; vertical-align: baseline; }
+.score th:first-child { padding-left: 0; }
+.score .num { text-align: right; }
+.score thead th { color: var(--dim); font-size: 14px; }
+.score .win { color: var(--arterial); }
+.without li { padding: 6px 0; border-bottom: 1px solid var(--venous); }
+
+@media (max-width: 719px) {
+  .diagram.wide { display: none; }
+  .diagram.tall { display: block; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .diagram .beat-x, .diagram .beat-y { display: none; }
 }

@@ -14,19 +14,51 @@ priv fn readout(mut v: web.View<Msg>, label: str, value: str, class: str) {
     }
 }
 
-pub fn draw_strip(snap: model.Snapshot, mut v: web.View<Msg>) {
+/// A number that dips once when it differs from the reading before.
+priv fn dip(changed: bool, beat: u64) -> str {
+    if !changed { "" } else if beat % 2u64 == 0u64 { " dip-a" } else { " dip-b" }
+}
+
+/// The breathing dot at the newest reading; the two classes alternate so each reading restarts it.
+priv fn dot(mut v: web.View<Msg>, value: u64, top: u64, beat: u64) {
+    let ceiling = if top == 0u64 { 1u64 } else { top }
+    let shown = if value > ceiling { ceiling } else { value }
+    // The chart keeps a 2% margin above and below the line.
+    let down = 980u64 - shown * 960u64 / ceiling
+    let class = if beat % 2u64 == 0u64 { "dot beat-a" } else { "dot beat-b" }
+    v.span(class: "dot-slot") { v =>
+        v.attr("style", "top:${down / 10u64}.${down % 10u64}%")
+        v.attr("aria-hidden", "true")
+        v.span(class: class) { _ => () }
+    }
+}
+
+priv fn strip_chart(snap: model.Snapshot, mut v: web.View<Msg>) {
     let cpu = series(snap.ring) { p => p.cpu }
     let top = cpu_ceiling(snap.ring)
     let lines: Vec<Line> = [Line { class: "total", points: points(cpu, top) }]
-    chart(mut v, "trace trace-strip", "Processor use over the last two minutes", lines)
+    v.div(class: "pulse") { v =>
+        chart(mut v, "trace trace-strip", "Processor use over the last two minutes", lines)
+        dot(mut v, snap.now.cpu, top, snap.beat)
+    }
+}
+
+pub fn draw_strip(snap: model.Snapshot, mut v: web.View<Msg>) {
+    let s = snap.now
+    let was = snap.prev
+    let cpu_class = "num cpu${dip(percent_whole(s.cpu) != percent_whole(was.cpu), snap.beat)}"
+    let mem_class = "num${dip(bytes(s.mem_used) != bytes(was.mem_used), snap.beat)}"
+    let up_class = "num${dip(uptime(s.uptime_s) != uptime(was.uptime_s), snap.beat)}"
+    strip_chart(snap, mut v)
     v.p(class: "strip-line") { v =>
         v.span { v => v.text("CPU ") }
-        v.span(class: "num cpu") { v => v.text(percent_whole(snap.now.cpu)) }
+        v.span(class: cpu_class) { v => v.text(percent_whole(s.cpu)) }
         v.span { v => v.text("Memory ") }
-        v.span(class: "num") { v => v.text(bytes(snap.now.mem_used)) }
+        v.span(class: mem_class) { v => v.text(bytes(s.mem_used)) }
         v.span { v => v.text("Up ") }
-        v.span(class: "num") { v => v.text(uptime(snap.now.uptime_s)) }
+        v.span(class: up_class) { v => v.text(uptime(s.uptime_s)) }
         v.link("/vitals") { v => v.text("Watch the vitals") }
+        v.link("/how") { v => v.text("How this site works") }
     }
 }
 
@@ -68,6 +100,8 @@ priv fn rate_panel(mut v: web.View<Msg>, class: str, key: str, name: str, value:
 }
 
 priv fn cpu_block(snap: model.Snapshot, mut v: web.View<Msg>) {
+    let cpu_class = "num cpu big${dip(percent(snap.now.cpu) != percent(snap.prev.cpu), snap.beat)}"
+    let load_class = "num${dip(snap.now.load1 != snap.prev.load1, snap.beat)}"
     let top = cpu_ceiling(snap.ring)
     let lines: Vec<Line> = []
     for c in 0..snap.now.cores.len() {
@@ -79,21 +113,23 @@ priv fn cpu_block(snap: model.Snapshot, mut v: web.View<Msg>) {
         chart(mut v, "trace trace-large", "Processor use over the last two minutes, one thin line per core", lines)
         v.p(class: "scale") { v => v.text("Top of chart ${percent_whole(top)}") }
         v.el("dl", class: "readouts") { v =>
-            readout(mut v, "CPU", percent(snap.now.cpu), "num cpu big")
-            readout(mut v, "Load, 1, 5 and 15 minutes", "${load(snap.now.load1)}  ${load(snap.now.load5)}  ${load(snap.now.load15)}", "num")
+            readout(mut v, "CPU", percent(snap.now.cpu), cpu_class)
+            readout(mut v, "Load, 1, 5 and 15 minutes", "${load(snap.now.load1)}  ${load(snap.now.load5)}  ${load(snap.now.load15)}", load_class)
             readout(mut v, "Cores", "${snap.now.cores.len()}", "num")
         }
     }
 }
 
-priv fn memory_block(s: model.Sample, mut v: web.View<Msg>) {
+priv fn memory_block(s: model.Sample, was: model.Sample, beat: u64, mut v: web.View<Msg>) {
     let free = s.mem_total.saturating_sub(s.mem_used + s.mem_cache)
+    let used_class = "num used${dip(bytes(s.mem_used) != bytes(was.mem_used), beat)}"
+    let cache_class = "num cache${dip(bytes(s.mem_cache) != bytes(was.mem_cache), beat)}"
     v.section(class: "block") { v =>
         v.h2 { v => v.text("Memory") }
         gauge(mut v, "Memory in use and in cache", s.mem_used, s.mem_cache, s.mem_total)
         v.el("dl", class: "readouts") { v =>
-            readout(mut v, "Used", bytes(s.mem_used), "num used")
-            readout(mut v, "Cache", bytes(s.mem_cache), "num cache")
+            readout(mut v, "Used", bytes(s.mem_used), used_class)
+            readout(mut v, "Cache", bytes(s.mem_cache), cache_class)
             readout(mut v, "Free", bytes(free), "num")
             readout(mut v, "Total", bytes(s.mem_total), "num")
             readout(mut v, "Swap used", "${bytes(s.swap_used)} of ${bytes(s.swap_total)}", "num")
@@ -124,14 +160,16 @@ priv fn network_block(snap: model.Snapshot, mut v: web.View<Msg>) {
     let a = rate_ceiling(rx)
     let b = rate_ceiling(tx)
     let top = if a > b { a } else { b }
+    let in_class = "num used${dip(rate(snap.now.rx_bps) != rate(snap.prev.rx_bps), snap.beat)}"
+    let out_class = "num cpu${dip(rate(snap.now.tx_bps) != rate(snap.prev.tx_bps), snap.beat)}"
     let lines: Vec<Line> = [Line { class: "in", points: points(rx, top) }, Line { class: "out", points: points(tx, top) }]
     v.section(class: "block") { v =>
         v.h2 { v => v.text("Network") }
         chart(mut v, "trace trace-small", "Bytes received and sent over the last two minutes", lines)
         v.p(class: "scale") { v => v.text("Top of chart ${rate(top)}") }
         v.el("dl", class: "readouts") { v =>
-            readout(mut v, "Received", rate(snap.now.rx_bps), "num used")
-            readout(mut v, "Sent", rate(snap.now.tx_bps), "num cpu")
+            readout(mut v, "Received", rate(snap.now.rx_bps), in_class)
+            readout(mut v, "Sent", rate(snap.now.tx_bps), out_class)
         }
     }
 }
@@ -151,7 +189,7 @@ priv fn machine_block(s: model.Sample, mut v: web.View<Msg>) {
 
 pub fn draw_vitals(snap: model.Snapshot, mut v: web.View<Msg>) {
     cpu_block(snap, mut v)
-    memory_block(snap.now, mut v)
+    memory_block(snap.now, snap.prev, snap.beat, mut v)
     disk_block(snap, mut v)
     network_block(snap, mut v)
     machine_block(snap.now, mut v)

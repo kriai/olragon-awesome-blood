@@ -74,4 +74,5 @@ pub fn vitals_part() -> web.Part<model.Snapshot, Msg, model.Snapshot> {
 pub fn islands(mut b: web.Bundle) {
     b.add(strip_part())
     b.add(vitals_part())
+    b.add(figures_part())
 }

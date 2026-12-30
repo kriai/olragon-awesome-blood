@@ -27,8 +27,26 @@ for (const path of ["/", "/vitals"]) {
   for (const e of errors) console.log("  " + e);
   failed ||= !ok;
 }
+// /how has no trace: its island is proven by the numbers changing.
+{
+  const errors: string[] = [];
+  await using view = new Bun.WebView({
+    width: 1280,
+    height: 800,
+    console: (type, ...args) => { if (type === "error") errors.push(args.join(" ")); },
+  });
+  await view.navigate(base + "/how");
+  const read = () => view.evaluate(`document.querySelector("[data-bw-island]")?.textContent`) as Promise<string>;
+  await Bun.sleep(1500);
+  const before = await read();
+  await Bun.sleep(3000);
+  const changed = before !== (await read());
+  console.log(`${changed && errors.length === 0 ? "ok" : "FAIL"} /how: numbers moved=${changed} errors=${errors.length}`);
+  for (const e of errors) console.log("  " + e);
+  failed ||= !changed || errors.length > 0;
+}
 // Nothing may scroll sideways on a phone.
-for (const path of ["/", "/vitals"]) {
+for (const path of ["/", "/vitals", "/how"]) {
   await using view = new Bun.WebView({ width: 390, height: 844 });
   await view.navigate(base + path);
   await Bun.sleep(1500);

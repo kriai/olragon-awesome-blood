@@ -1,0 +1,68 @@
+/// The live numbers of /how.
+namespace ui
+
+/// The frame sent every second to open /how pages.
+pub const EVENT_FIGURES: str = "figures"
+
+priv fn size(n: u64) -> str { if n == 0u64 { "not read here" } else { bytes(n) } }
+
+priv fn grouped(n: u64) -> str {
+    if n < 1000u64 { return "${n}" }
+    let rest = n % 1000u64
+    let pad = if rest < 10u64 { "00" } else if rest < 100u64 { "0" } else { "" }
+    "${grouped(n / 1000u64)},${pad}${rest}"
+}
+
+priv fn figures(f: model.Figures, mut v: web.View<FiguresMsg>) {
+    v.el("dl", class: "readouts") { v =>
+        figure(mut v, "Server binary", size(f.binary))
+        figure(mut v, "Island WASM", size(f.wasm))
+        figure(mut v, "Island WASM, brotli", size(f.wasm_br))
+        figure(mut v, "JavaScript on this page, brotli", size(f.js_br))
+        figure(mut v, "This page, gzip", size(f.page_gz))
+        figure(mut v, "Resident memory", size(f.resident))
+        figure(mut v, "Requests since start", grouped(f.requests))
+        figure(mut v, "Server up", uptime(f.up_s))
+        figure(mut v, "Blood", f.blood.clone())
+    }
+}
+
+priv fn figure(mut v: web.View<FiguresMsg>, label: str, value: str) {
+    v.div(class: "readout") { v =>
+        v.el("dt") { v => v.text(label) }
+        v.el("dd", class: "num") { v => v.text(value) }
+    }
+}
+
+pub enum FiguresMsg {
+    Sse(web.net.EventEv),
+}
+
+priv fn figures_init(move p: model.Figures) -> model.Figures { move p }
+
+priv fn figures_on(mut s: model.Figures, move msg: FiguresMsg, mut cmds: web.Cmds<FiguresMsg>) {
+    match move msg {
+        .Sse(ev) => {
+            if ev is .Event { name, data, .. } {
+                if name == EVENT_FIGURES {
+                    let got: Result<model.Figures, std.json.Bad> = try { std.json.decode<model.Figures>(data)? }
+                    if got is .Ok(next) {
+                        s = next.clone()
+                        return
+                    }
+                }
+            }
+            cmds.skip_draw()
+        }
+    }
+}
+
+priv fn figures_view(f: model.Figures, mut v: web.View<FiguresMsg>) {
+    let names: Vec<str> = [EVENT_FIGURES]
+    web.net.events(mut v, "figures", EVENTS_URL, .{ events: move names }) { move ev => .Sse(move ev) }
+    figures(f, mut v)
+}
+
+pub fn figures_part() -> web.Part<model.Figures, FiguresMsg, model.Figures> {
+    web.Part.from("figures", figures_init, figures_view, figures_on)
+}

@@ -35,19 +35,19 @@ priv fn code_span(text: str, mut v: web.View<web.Empty>) {
     v.code { v => v.text(text) }
 }
 
-priv fn entry_item(e: Entry, icons: Icons, mut v: web.View<web.Empty>) {
-    let name = entry_name(e)
-    let repo = github_url(e)
+priv fn entry_item(e: catalog.Entry, icons: Icons, mut v: web.View<web.Empty>) {
+    let name = catalog.entry_name(e)
+    let repo = catalog.github_url(e)
     v.li(class: "entry") { v =>
         v.p(class: "entry-head") { v =>
-            name_link(home_url(e), name, mut v)
+            name_link(catalog.home_url(e), name, mut v)
             if !e.site.is_empty() {
                 icon_link(e.site, "${name} website", icons.globe, mut v)
             }
             icon_link(repo, "${name} on GitHub", icons.github, mut v)
         }
         v.p(class: "entry-desc") { v => prose(e.desc, mut v) }
-        v.p(class: "entry-owner") { v => v.text(repo_owner(e)) }
+        v.p(class: "entry-owner") { v => v.text(catalog.repo_owner(e)) }
     }
 }
 
@@ -64,7 +64,7 @@ priv fn rail_item(href: str, title: str, count: str, mut v: web.View<web.Empty>)
     }
 }
 
-priv fn section_block(s: Section, c: Catalog, icons: Icons, mut v: web.View<web.Empty>) {
+priv fn section_block(s: catalog.Section, c: catalog.Catalog, icons: Icons, mut v: web.View<web.Empty>) {
     v.section(id: s.id) { v =>
         v.h2 { v => v.text(s.title) }
         if !s.intro.is_empty() {
@@ -78,11 +78,11 @@ priv fn section_block(s: Section, c: Catalog, icons: Icons, mut v: web.View<web.
     }
 }
 
-priv fn rail(c: Catalog, mut v: web.View<web.Empty>) {
+priv fn rail(c: catalog.Catalog, mut v: web.View<web.Empty>) {
     v.nav(class: "rail", label: "Sections") { v =>
         v.ul { v =>
             for i in 0..c.sections.len() {
-                let n = section_count(c, c.sections[i].id)
+                let n = catalog.section_count(c, c.sections[i].id)
                 if n > 0u64 {
                     rail_item("#${c.sections[i].id}", c.sections[i].title, "${n}", mut v)
                 }
@@ -91,19 +91,31 @@ priv fn rail(c: Catalog, mut v: web.View<web.Empty>) {
     }
 }
 
-priv fn sections(c: Catalog, icons: Icons, mut v: web.View<web.Empty>) {
+priv fn sections(c: catalog.Catalog, icons: Icons, mut v: web.View<web.Empty>) {
     v.div(class: "sections") { v =>
         for i in 0..c.sections.len() {
-            if section_count(c, c.sections[i].id) > 0u64 {
+            if catalog.section_count(c, c.sections[i].id) > 0u64 {
                 section_block(c.sections[i], c, icons, mut v)
             }
         }
     }
 }
 
+/// One rule per section: the rail link of the section the address points at.
+priv fn rail_marks(c: catalog.Catalog) -> str {
+    let out = "@supports not selector(a:target-current) {"
+    for i in 0..c.sections.len() {
+        let id = c.sections[i].id.clone()
+        out.push("body:has(#${id}:target) .rail a[href='#${id}'] { color: var(--plasma); border-left-color: var(--arterial); } ")
+    }
+    out.push("}")
+    out
+}
+
 /// The rail and every section, as one HTML fragment.
-pub fn render_list(c: Catalog, icons: Icons) -> str {
+pub fn render_list(c: catalog.Catalog, icons: Icons) -> str {
     web.render_html { v =>
+        v.html(web.Html.trusted("<style>${rail_marks(c)}</style>"))
         v.div(class: "layout") { v =>
             rail(c, mut v)
             sections(c, icons, mut v)
