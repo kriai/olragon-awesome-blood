@@ -2,3 +2,4 @@ site/.vendor/
 site/target/
 site/dist/
 .DS_Store
+site/.media-local/

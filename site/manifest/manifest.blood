@@ -1,0 +1,124 @@
+/// One entry per project. Every file name is `<dir>/<name>` below the media folder.
+namespace manifest
+
+pub const FILE: str = "manifest.json"
+
+@derive(std.Json, Eq, Show)
+pub struct Slide {
+    pub file: str
+    /// The alt text of the README.
+    pub alt: str = ""
+    pub w: u64 = 0u64
+    pub h: u64 = 0u64
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Video {
+    pub file: str
+    pub poster: str = ""
+}
+
+@derive(std.Json, Eq, Show)
+pub struct SiteShot {
+    pub file: str
+    pub file2x: str = ""
+    /// `YYYY-MM-DD`
+    pub taken: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct PostShot {
+    pub file: str
+    pub taken: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Media {
+    /// `owner/repo`, or `owner/repo/path` for an entry that is a folder.
+    pub key: str
+    /// 192 by 120, shown at half that.
+    pub thumb: str = ""
+    pub slides: Vec<Slide> = []
+    pub video: Option<Video> = .None
+    pub shot_site: Option<SiteShot> = .None
+    pub shot_x: Option<PostShot> = .None
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Manifest {
+    pub entries: Vec<Media> = []
+}
+
+pub fn parse(text: str) -> Manifest fails { std.json.Bad } {
+    std.json.decode<Manifest>(text)?
+}
+
+pub fn encode(m: Manifest) -> str { std.json.encode(m) }
+
+pub fn find(m: Manifest, key: str) -> Option<u64> {
+    for i in 0..m.entries.len() {
+        if m.entries[i].key == key { return .Some(i) }
+    }
+    .None
+}
+
+pub fn key_of(repo: str, path: str) -> str {
+    if path.is_empty() { repo.clone() } else { "${repo}/${path}" }
+}
+
+priv fn plain_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '.' || b == '_' || b == '-'
+}
+
+/// The folder of a key: `/` becomes `--`, anything unusual becomes `-`.
+pub fn slug(key: str) -> str {
+    let out = ""
+    for i in 0..key.len() {
+        let b = key.byte(i)
+        if b == '/' {
+            out.push("--")
+        } else if plain_byte(b) && !(b == '.' && i == 0u64) {
+            out.push(key[(i)..(i + 1u64)])
+        } else {
+            out.push("-")
+        }
+    }
+    out
+}
+
+/// A folder or file name that cannot leave the media folder.
+pub fn safe_name(name: str) -> bool {
+    if name.is_empty() || name.len() > 200u64 || name.byte(0u64) == '.' { return false }
+    for i in 0..name.len() {
+        if !plain_byte(name.byte(i)) { return false }
+    }
+    true
+}
+
+/// The type of a media file by its extension; `.None` is a file that is never served.
+pub fn content_type(name: str) -> Option<str> {
+    if name.ends_with(".webp") { return .Some("image/webp") }
+    if name.ends_with(".jpg") { return .Some("image/jpeg") }
+    if name.ends_with(".png") { return .Some("image/png") }
+    if name.ends_with(".gif") { return .Some("image/gif") }
+    if name.ends_with(".mp4") { return .Some("video/mp4") }
+    if name.ends_with(".webm") { return .Some("video/webm") }
+    .None
+}
+
+/// Every file an entry refers to.
+pub fn files(m: Media) -> Vec<str> {
+    let out: Vec<str> = []
+    if !m.thumb.is_empty() { out.push(m.thumb.clone()) }
+    for i in 0..m.slides.len() { out.push(m.slides[i].file.clone()) }
+    if m.video is .Some(v) {
+        out.push(v.file.clone())
+        if !v.poster.is_empty() { out.push(v.poster.clone()) }
+    }
+    if m.shot_site is .Some(s) {
+        out.push(s.file.clone())
+        if !s.file2x.is_empty() { out.push(s.file2x.clone()) }
+    }
+    if m.shot_x is .Some(p) { out.push(p.file.clone()) }
+    out
+}

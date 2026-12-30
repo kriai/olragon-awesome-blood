@@ -1,0 +1,27 @@
+namespace awesome_blood.media
+
+priv fn base() -> Base { Base { repo: "o/r", path: "" } }
+
+test "relative addresses resolve against the README's folder" {
+    let b = Base { repo: "o/r", path: "editors/nvim" }
+    assert resolve(b, "shot.png") == .Some("https://raw.githubusercontent.com/o/r/HEAD/editors/nvim/shot.png")
+    assert resolve(b, "./../a b.png") == .Some("https://raw.githubusercontent.com/o/r/HEAD/editors/a%20b.png")
+    assert resolve(b, "/docs/x.png") == .Some("https://raw.githubusercontent.com/o/r/HEAD/docs/x.png")
+    assert resolve(b, "../../../../x.png") == .Some("https://raw.githubusercontent.com/o/r/HEAD/x.png")
+    assert resolve(b, "https://github.com/o/r/blob/main/a.png?raw=true") == .Some("https://raw.githubusercontent.com/o/r/main/a.png")
+    assert resolve(b, "//example.org/a.png") == .Some("https://example.org/a.png")
+    assert resolve(b, "#top") is .None
+    assert resolve(b, "data:image/png;base64,AAAA") is .None
+    assert readme_url(b) == "https://raw.githubusercontent.com/o/r/HEAD/editors/nvim/README.md"
+}
+
+test "pictures, tags and videos are found; badges and code are not" {
+    let text = "# T\n[![ci](https://img.shields.io/x.png)](https://ci)\n![The editor](docs/a.png \"t\") and ![b](b.gif)\n<img width=\"9\" src=\"c.jpg\" alt=\"Three\">\n<video src=\"v.mp4\"></video>\nhttps://github.com/user-attachments/assets/1234\n[demo](demo.webm) [site](https://example.org)\n![logo](logo.svg)\n```\n![no](code.png)\n```\n![again](docs/a.png)\n"
+    let found = media_refs(text, base())
+    let urls: Vec<str> = []
+    for i in 0..found.len() { urls.push(found[i].url.clone()) }
+    let raw = "https://raw.githubusercontent.com/o/r/HEAD"
+    assert urls == ["${raw}/docs/a.png", "${raw}/b.gif", "${raw}/c.jpg", "${raw}/v.mp4", "https://github.com/user-attachments/assets/1234", "${raw}/demo.webm"]
+    assert found[0u64].alt == "The editor"
+    assert found[2u64].alt == "Three"
+}

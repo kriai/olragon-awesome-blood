@@ -1,0 +1,87 @@
+/// Makes what the page shows from the bytes that were downloaded.
+namespace awesome_blood.media
+
+priv const MAX_PIXELS: u64 = 16000000u64
+priv const MAX_WIDTH: u32 = 1280u32
+priv const THUMB_W: u32 = 192u32
+priv const THUMB_H: u32 = 120u32
+priv const QUALITY: u32 = 84u32
+
+@derive(Copy)
+pub enum Kind {
+    Png,
+    Jpeg,
+    Gif,
+    Webp,
+    Mp4,
+    Webm,
+    Other,
+}
+
+/// What the bytes are, whatever the address or the headers say.
+pub fn sniff(b: [u8]) -> Kind {
+    if b.len() < 12u64 { return .Other }
+    if b[0u64] == 0x89u8 && b[1u64] == 'P' && b[2u64] == 'N' && b[3u64] == 'G' { return .Png }
+    if b[0u64] == 0xffu8 && b[1u64] == 0xd8u8 { return .Jpeg }
+    if b[0u64] == 'G' && b[1u64] == 'I' && b[2u64] == 'F' && b[3u64] == '8' { return .Gif }
+    if b[0u64] == 'R' && b[1u64] == 'I' && b[2u64] == 'F' && b[3u64] == 'F' && b[8u64] == 'W' && b[9u64] == 'E' { return .Webp }
+    if b[4u64] == 'f' && b[5u64] == 't' && b[6u64] == 'y' && b[7u64] == 'p' { return .Mp4 }
+    if b[0u64] == 0x1au8 && b[1u64] == 0x45u8 && b[2u64] == 0xdfu8 && b[3u64] == 0xa3u8 { return .Webm }
+    .Other
+}
+
+/// An encoded file and its size in pixels.
+pub struct Picture {
+    pub bytes: Vec<u8>
+    pub ext: str
+    pub w: u64
+    pub h: u64
+}
+
+pub fn open_image(bytes: [u8]) -> image.Image fails { image.Error } {
+    image.decode(bytes, image.Caps { max_pixels: MAX_PIXELS })?
+}
+
+/// The smaller of lossless WebP and JPEG (on white, where the picture is see-through).
+pub fn encode_best(img: image.Image) -> Picture fails { image.Error } {
+    let flat = image.flatten_rgba(img, 0xffffffu32)?
+    let jpeg = image.jpeg_encode_420(flat, QUALITY)?
+    let webp = image.webp_encode(img)?
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    if webp.len() < jpeg.len() {
+        Picture { bytes: move webp, ext: "webp", w, h }
+    } else {
+        Picture { bytes: move jpeg, ext: "jpg", w, h }
+    }
+}
+
+/// At most `MAX_WIDTH` wide.
+pub fn fit_width(move img: image.Image) -> image.Image fails { image.Error } {
+    if img.w <= MAX_WIDTH { return img }
+    let h = (img.h.to_u64() * MAX_WIDTH.to_u64() / img.w.to_u64()).to_u32()
+    image.resample(img, MAX_WIDTH, if h == 0u32 { 1u32 } else { h }, .Lanczos)?
+}
+
+priv fn crop(img: image.Image, x: u32, y: u32, w: u32, h: u32) -> image.Image {
+    let pixels: Vec<u8> = []
+    let stride = img.w.to_u64() * 4u64
+    for row in 0..h.to_u64() {
+        let start = (y.to_u64() + row) * stride + x.to_u64() * 4u64
+        for i in start..(start + w.to_u64() * 4u64) { pixels.push(img.pixels[i]) }
+    }
+    image.Image { w, h, pixels: move pixels }
+}
+
+/// Fills 192 by 120: the middle of a wide picture, the top of a tall one.
+pub fn thumbnail(img: image.Image) -> Picture fails { image.Error } {
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    let wide = w * THUMB_H.to_u64() > h * THUMB_W.to_u64()
+    let cw = if wide { h * THUMB_W.to_u64() / THUMB_H.to_u64() } else { w }
+    let ch = if wide { h } else { w * THUMB_H.to_u64() / THUMB_W.to_u64() }
+    if cw == 0u64 || ch == 0u64 { fail image.Error.Unsupported }
+    let cut = crop(img, ((w - cw) / 2u64).to_u32(), 0u32, cw.to_u32(), ch.to_u32())
+    let small = image.resample(cut, THUMB_W, THUMB_H, .Lanczos)?
+    encode_best(small)?
+}

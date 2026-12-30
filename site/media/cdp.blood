@@ -1,0 +1,104 @@
+/// The few Chrome DevTools Protocol messages the screenshots need: encoding, decoding, and one
+/// WebSocket conversation. Any engine that speaks CDP will do.
+namespace awesome_blood.media
+
+/// One command. `params` is a JSON object; `session` is empty for the browser itself.
+pub fn cdp_command(id: u64, method: str, params: str, session: str) -> str {
+    let target = if session.is_empty() { "" } else { ",\"sessionId\":${std.json.encode(session)}" }
+    "{\"id\":${id},\"method\":${std.json.encode(method)},\"params\":${params}${target}}"
+}
+
+/// What the other side sent: a reply (`id` above 0) or an event (`method` set).
+pub struct CdpMessage {
+    pub id: u64
+    pub method: str
+    pub session: str
+    pub error: str
+    pub result: std.json.Value
+}
+
+priv fn text_at(v: std.json.Value, key: str) -> str {
+    if std.json.Value.get_view(v, key) is .Some(found) { return std.json.Value.as_str(found.clone()) ?? "" }
+    ""
+}
+
+pub fn cdp_decode(text: str) -> CdpMessage fails { std.json.Bad } {
+    let v = std.json.Value.parse(text)?
+    let id = if std.json.Value.get_view(v, "id") is .Some(n) { std.json.Value.as_u64(n.clone()) ?? 0u64 } else { 0u64 }
+    let error = if std.json.Value.get_view(v, "error") is .Some(e) { text_at(e.clone(), "message") } else { "" }
+    let result: std.json.Value = std.json.Value.Null
+    if std.json.Value.get_view(v, "result") is .Some(r) { result = r.to_owned() }
+    CdpMessage { id, method: text_at(v, "method"), session: text_at(v, "sessionId"), error, result }
+}
+
+/// The text of `result.<key>`, or `result.<key>.value` as `Runtime.evaluate` nests it.
+pub fn result_text(result: std.json.Value, key: str) -> str {
+    if std.json.Value.get_view(result, key) is .Some(found) {
+        if std.json.Value.as_str(found.clone()) is .Some(s) { return s.clone() }
+        return text_at(found.clone(), "value")
+    }
+    ""
+}
+
+pub struct CdpError {
+    pub why: str
+}
+
+/// An open conversation with a browser.
+pub struct Cdp {
+    pub conn: http.WsConn
+    pub next: u64 = 0u64
+    pub session: str = ""
+    pub loaded: bool = false
+}
+
+priv const CALL_NS: u64 = 20000000000u64
+
+/// The next message, or a failure when nothing arrives before `deadline`.
+priv fn receive(mut c: Cdp, deadline: u64) -> CdpMessage needs {
+    std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random
+} fails { CdpError } {
+    loop {
+        let event: Result<Option<http.WsEvent>, http.WsConnError> = try { http.WsConn.next_event(mut c.conn, deadline)? }
+        match move event {
+            .Ok(.Some(.Message(.Text(text)))) => {
+                let decoded: Result<CdpMessage, std.json.Bad> = try { cdp_decode(text)? }
+                match move decoded {
+                    .Ok(message) => {
+                        if message.method == "Page.loadEventFired" && message.session == c.session { c.loaded = true }
+                        return message
+                    },
+                    .Err(_) => fail CdpError { why: "unreadable message" },
+                }
+            },
+            .Ok(.Some(_)) => {},
+            .Ok(.None) => fail CdpError { why: "browser closed the connection" },
+            .Err(_) => fail CdpError { why: "browser did not answer in time" },
+        }
+    }
+}
+
+pub fn cdp_call(mut c: Cdp, method: str, params: str) -> std.json.Value needs {
+    std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random
+} fails { CdpError } {
+    c.next += 1u64
+    let id = c.next
+    let deadline = std.sys.Clock.now() + CALL_NS
+    let sent: Result<(), http.WsConnError> = try { http.WsConn.send_text(mut c.conn, cdp_command(id, method, params, c.session), deadline)? }
+    if sent is .Err(_) { fail CdpError { why: "could not send to the browser" } }
+    loop {
+        let message = receive(mut c, deadline)?
+        if message.id != id { continue }
+        if !message.error.is_empty() { fail CdpError { why: "${method}: ${message.error}" } }
+        return message.result.clone()
+    }
+}
+
+/// Reads events until the page says it has loaded, or `limit_ns` passes.
+pub fn cdp_wait_load(mut c: Cdp, limit_ns: u64) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } {
+    let deadline = std.sys.Clock.now() + limit_ns
+    while !c.loaded && std.sys.Clock.now() < deadline {
+        let got: Result<CdpMessage, CdpError> = try { receive(mut c, deadline)? }
+        if got is .Err(_) { break }
+    }
+}

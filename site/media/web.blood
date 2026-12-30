@@ -1,0 +1,62 @@
+/// Polite downloads: one request a second to a host, a named agent, a size cap.
+namespace awesome_blood.media
+
+pub const AGENT: str = "awesome-blood-media/1 (+https://awesome-blood.olragon.com/how)"
+priv const GAP: std.time.Duration = std.time.seconds(1)
+priv const TIMEOUT_MS: u64 = 60000u64
+
+/// When each host was last asked, on the monotonic clock.
+pub struct Manners {
+    pub hosts: Vec<(str, u64)> = []
+}
+
+pub fn host_of(url: str) -> str {
+    let parts = url.split("/")
+    if parts.len() < 3u64 { "" } else { parts[2u64].clone() }
+}
+
+priv fn wait_turn(mut m: Manners, host: str) needs { std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    for i in 0..m.hosts.len() {
+        let (name, at) = m.hosts[i]
+        if name == host {
+            let since = now.saturating_sub(at)
+            if since < 1000000000u64 { std.sys.Clock.sleep(GAP) }
+            m.hosts[i] = (host.clone(), std.sys.Clock.now())
+            return
+        }
+    }
+    m.hosts.push((host.clone(), now))
+}
+
+/// The body of a 2xx answer, or a short reason. `gone` marks a 404, which is final.
+pub enum Got {
+    Body(Vec<u8>),
+    Gone,
+    Failed(str),
+}
+
+pub fn get(mut m: Manners, url: str, cap: u64) -> Got needs { http.Client, std.sys.Clock } {
+    wait_turn(mut m, host_of(url))
+    try {
+        let req = http.ClientRequest.get(url)
+            .with_header("User-Agent", AGENT)?
+            .with_timeout(http.ClientTimeout { total_ms: TIMEOUT_MS })
+            .with_max_response_bytes(cap)
+        let reply = http.Client.execute(req)?
+        if reply.status == 404u16 {
+            Got.Gone
+        } else if reply.status < 200u16 || reply.status > 299u16 {
+            Got.Failed("http ${reply.status}")
+        } else {
+            Got.Body(reply.body.clone())
+        }
+    } catch {
+        http.InvalidHeader.EmptyName
+        | http.InvalidHeader.BadNameByte { .. }
+        | http.InvalidHeader.BadValueByte { .. }
+        | http.InvalidHeader.EmptyBearerToken => .Failed("bad request"),
+        http.ClientError.Response { .. } => .Failed("too large or bad answer"),
+        http.ClientError.Request { .. } => .Failed("no answer"),
+    }
+}
