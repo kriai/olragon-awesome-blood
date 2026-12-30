@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Builds a release and puts it on the server.
+// Builds a release from the last commit and puts it on the server. Uncommitted work is never built.
 //   bun site/scripts/deploy.ts              build, upload, switch, restart, verify
 //   bun site/scripts/deploy.ts --dry-run    build and assemble only (no ssh)
 import { $ } from "bun";
@@ -15,12 +15,21 @@ const site = new URL("..", import.meta.url).pathname;
 const repo = new URL("../..", import.meta.url).pathname;
 const dryRun = process.argv.includes("--dry-run");
 
-const dirty = (await $`git -C ${repo} status --porcelain -- site data assets`.text()).trim();
-if (dirty && !dryRun) throw new Error(`commit first, the release is named after the commit:\n${dirty}`);
 const id = (await $`git -C ${repo} rev-parse --short HEAD`.text()).trim();
+const dirty = (await $`git -C ${repo} status --porcelain -- site data assets`.text()).trim();
+if (dirty) console.log(`not in release ${id} (uncommitted):\n${dirty}`);
 
-await $`sh ${site}scripts/build.sh --assets`;
-await $`sh ${site}scripts/build-linux.sh`;
+// Everything below is built from a fresh export of that commit, never from the working tree.
+mkdirSync(`${site}dist`, { recursive: true });
+for (const old of readdirSync(`${site}dist`)) {
+  if (old.startsWith("src-")) rmSync(`${site}dist/${old}`, { recursive: true, force: true });
+}
+const src = `${site}dist/src-${id}`;
+mkdirSync(src);
+await $`git -C ${repo} archive --format=tar ${id} | tar -x -C ${src}`;
+const clean = `${src}/site/`;
+await $`sh ${clean}scripts/build.sh --assets`;
+await $`sh ${clean}scripts/build-linux.sh`;
 
 // releases/<id>/: server (wrapper), awesome-blood (binary), data/, assets/, dist/
 const out = `${site}dist/release/${id}`;
@@ -30,14 +39,14 @@ await Bun.write(`${out}/server`, `#!/bin/sh
 cd "$(dirname "$(readlink -f "$0")")"
 exec ./awesome-blood --root . --assets dist --vitals proc "$@"
 `);
-await Bun.write(`${out}/awesome-blood`, Bun.file(`${site}dist/linux/awesome-blood`));
+await Bun.write(`${out}/awesome-blood`, Bun.file(`${clean}dist/linux/awesome-blood`));
 for (const f of ["server", "awesome-blood"]) chmodSync(`${out}/${f}`, 0o755);
-await Bun.write(`${out}/data/entries.json`, Bun.file(`${repo}data/entries.json`));
-for (const f of ["globe.svg", "github.svg"]) await Bun.write(`${out}/assets/${f}`, Bun.file(`${repo}assets/${f}`));
+await Bun.write(`${out}/data/entries.json`, Bun.file(`${src}/data/entries.json`));
+for (const f of ["globe.svg", "github.svg"]) await Bun.write(`${out}/assets/${f}`, Bun.file(`${src}/assets/${f}`));
 // The release is read-only on the server, so the compressed siblings are made here.
-for (const f of readdirSync(`${site}dist`, { withFileTypes: true })) {
+for (const f of readdirSync(`${clean}dist`, { withFileTypes: true })) {
   if (!f.isFile() || !/\.(css|js|svg|wasm)$/.test(f.name)) continue;
-  const bytes = new Uint8Array(await Bun.file(`${site}dist/${f.name}`).arrayBuffer());
+  const bytes = new Uint8Array(await Bun.file(`${clean}dist/${f.name}`).arrayBuffer());
   await Bun.write(`${out}/dist/${f.name}`, bytes);
   if (bytes.length <= 256) continue;
   await Bun.write(`${out}/dist/${f.name}.br`, brotliCompressSync(bytes));
