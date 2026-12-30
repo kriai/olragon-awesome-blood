@@ -28,6 +28,8 @@ const src = `${site}dist/src-${id}`;
 mkdirSync(src);
 await $`git -C ${repo} archive --format=tar ${id} | tar -x -C ${src}`;
 const clean = `${src}/site/`;
+// The history is in git, not in the export, so it is read from the repository.
+await $`bun ${clean}scripts/changes.ts --repo ${repo} --out ${src}/data/changes.json`;
 await $`sh ${clean}scripts/build.sh --assets`;
 await $`sh ${clean}scripts/build-linux.sh`;
 
@@ -38,7 +40,7 @@ rmSync(out, { recursive: true, force: true });
 for (const dir of ["data", "assets", "dist"]) mkdirSync(`${out}/${dir}`, { recursive: true });
 await Bun.write(`${out}/server`, `#!/bin/sh
 cd "$(dirname "$(readlink -f "$0")")"
-exec ./awesome-blood --root . --assets dist --media-dir ${BASE}/data/media --vitals proc "$@"
+exec ./awesome-blood --root . --assets dist --data ${BASE}/data --media-dir ${BASE}/data/media --vitals proc "$@"
 `);
 await Bun.write(`${out}/media`, `#!/bin/sh
 cd "$(dirname "$(readlink -f "$0")")"
@@ -47,8 +49,10 @@ exec ./awesome-blood-media --data data/entries.json --out ${BASE}/data/media "$@
 for (const f of ["awesome-blood", "awesome-blood-media"]) await Bun.write(`${out}/${f}`, Bun.file(`${clean}dist/linux/${f}`));
 for (const f of ["server", "media", "awesome-blood", "awesome-blood-media"]) chmodSync(`${out}/${f}`, 0o755);
 await Bun.write(`${out}/data/entries.json`, Bun.file(`${src}/data/entries.json`));
-// The history is in git, not in the export, so it is read from the repository.
-await $`bun ${clean}scripts/changes.ts --repo ${repo} --out ${out}/data/changes.json`;
+// The signals job's output is not committed: ship the last one read on this machine.
+const signals = Bun.file(`${site}data/signals.json`);
+if (await signals.exists()) await Bun.write(`${out}/data/signals.json`, signals);
+await Bun.write(`${out}/data/changes.json`, Bun.file(`${src}/data/changes.json`));
 for (const f of ["globe.svg", "github.svg", "x.svg"]) await Bun.write(`${out}/assets/${f}`, Bun.file(`${src}/assets/${f}`));
 // The release is read-only on the server, so the compressed siblings are made here.
 for (const f of readdirSync(`${clean}dist`, { withFileTypes: true })) {

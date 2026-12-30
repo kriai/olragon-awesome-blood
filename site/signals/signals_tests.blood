@@ -1,0 +1,148 @@
+namespace awesome_blood.signals
+
+priv const REPO_JSON: str = r#"{"full_name":"a/b","stargazers_count":12,"pushed_at":"2026-12-29T23:59:59Z","created_at":"2026-01-02T03:04:05Z","license":{"key":"mit","spdx_id":"MIT"},"archived":true}"#
+priv const TREE_JSON: str = r#"{"sha":"x","tree":[{"path":"src","type":"tree"},{"path":"src/a.blood","type":"blob","size":300},{"path":"b.c","type":"blob","size":700},{"path":"lib","type":"commit"}],"truncated":false}"#
+
+test "a repo reply becomes a signal with UTC days" {
+    let s = parse_repo("a/b", REPO_JSON)?
+    assert s.repo == "a/b"
+    assert s.stars == 12u64
+    assert s.pushed == "2026-12-29"
+    assert s.created == "2026-01-02"
+    assert s.license == "MIT"
+    assert s.archived
+}
+
+test "no license, an unnamed one and a never-pushed repo read as empty" {
+    let none = parse_repo("a/b", r#"{"stargazers_count":0,"pushed_at":null,"created_at":"2026-01-02T00:00:00Z","license":null}"#)?
+    assert none.license == ""
+    assert none.pushed == ""
+    let other = parse_repo("a/b", r#"{"stargazers_count":0,"license":{"spdx_id":"NOASSERTION"}}"#)?
+    assert other.license == ""
+}
+
+test "the Blood share is .blood bytes over all file bytes, in permille" {
+    assert blood_permille(parse_tree(TREE_JSON)?.tree.view_of()) == 300u64
+    assert blood_permille(parse_tree(r#"{"tree":[]}"#)?.tree.view_of()) == 0u64
+}
+
+priv fn point(day: str, stars: u64) -> model.StarPoint { model.StarPoint { day: day.clone(), stars } }
+
+test "history keeps one point a day inside the window" {
+    let old: Vec<model.StarPoint> = [point("2026-11-30", 1u64), point("2026-12-01", 2u64), point("2026-12-29", 5u64), point("2026-12-30", 6u64)]
+    let got = merge_history(old.view_of(), "2026-12-30", "2026-12-01", 9u64)
+    assert got.len() == 3u64
+    assert got[0u64].day == "2026-12-01"
+    assert got[2u64].day == "2026-12-30"
+    assert got[2u64].stars == 9u64
+}
+
+test "path entries share their repository" {
+    let list = catalog.parse_catalog(r#"{"sections":[],"entries":[{"section":"s","repo":"a/b","desc":"x"},{"section":"s","repo":"a/b","path":"p","desc":"y"},{"section":"s","repo":"c/d","desc":"z"}]}"#)?
+    let repos = repos_of(list)
+    assert repos.len() == 2u64
+    assert repos[1u64] == "c/d"
+}
+
+priv fn stub(path: str, status: u16, etag: str, body: str) needs { http.ClientStubCtrl } fails { http.InvalidHeader } {
+    let headers = http.ClientHeaders.new()
+    headers.set("etag", etag)?
+    http.ClientStubCtrl.add_route(http.StubRoute {
+        matcher: .Target { target: path.clone() },
+        reply: .Ok { status, headers: move headers, body: std.bytes.of_str(body) },
+    })
+}
+
+priv fn pass_of(old: model.Signals, cache: Cache) -> Pass needs { http.Client, std.sys.Clock, std.sys.Stdio } {
+    let repos: Vec<str> = ["a/b"]
+    run_pass(Options {}, repos.view_of(), old, cache, "2026-12-30", "2026-12-01")
+}
+
+test "a first pass reads both endpoints; the next sends the ETags and keeps what 304 says" {
+    provide { std.sys.Clock.Fixed, std.sys.Stdio.Null } {
+        provide { http.Client.Stub(.empty()) } {
+            stub("/repos/a/b", 200u16, "\"m1\"", REPO_JSON)?
+            stub("/repos/a/b/git/trees/HEAD?recursive=1", 200u16, "\"t1\"", TREE_JSON)?
+            let first = pass_of(model.Signals {}, Cache {})
+            assert first.tally.calls == 2u64
+            assert first.signals.repos[0u64].blood_permille == 300u64
+            assert first.signals.history[0u64].points.len() == 1u64
+            assert first.cache.repos[0u64].meta == "\"m1\""
+            assert first.cache.repos[0u64].tree == "\"t1\""
+
+            http.ClientStubCtrl.clear_routes()
+            http.ClientStubCtrl.clear_requests()
+            http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 304u16 }))
+            let second = pass_of(first.signals, first.cache)
+            assert second.tally.not_modified == 2u64
+            assert second.tally.read == 1u64
+            assert second.signals.repos[0u64].stars == 12u64
+            assert second.signals.repos[0u64].blood_permille == 300u64
+            assert second.cache.repos[0u64].meta == "\"m1\""
+            let sent = http.ClientStubCtrl.requests()
+            assert sent[0u64].headers.get("if-none-match") is .Some(_)
+        }
+    }
+}
+
+test "an ETag without its numbers is not sent" {
+    provide { std.sys.Clock.Fixed, std.sys.Stdio.Null } {
+        provide { http.Client.Stub(.empty()) } {
+            let cache = Cache { repos: [Tags { repo: "a/b", meta: "\"m\"", tree: "\"t\"" }] }
+            stub("/repos/a/b", 200u16, "\"m\"", REPO_JSON)?
+            stub("/repos/a/b/git/trees/HEAD?recursive=1", 200u16, "\"t\"", TREE_JSON)?
+            let _ = pass_of(model.Signals {}, cache)
+            let sent = http.ClientStubCtrl.requests()
+            assert sent[0u64].headers.get("if-none-match") is .None
+        }
+    }
+}
+
+test "a rate limit stops the pass and keeps the old numbers" {
+    provide { std.sys.Clock.Fixed, std.sys.Stdio.Null } {
+        provide { http.Client.Stub(.empty()) } {
+            http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 429u16 }))
+            let old = model.Signals { repos: [model.Signal { repo: "a/b", stars: 3u64 }] }
+            let got = pass_of(old, Cache {})
+            assert got.tally.stopped
+            assert got.tally.calls == 1u64
+            assert got.tally.read == 0u64
+            assert got.signals.repos[0u64].stars == 3u64
+        }
+    }
+}
+
+test "a repository that is gone keeps its old numbers; a new one that fails is left out" {
+    provide { std.sys.Clock.Fixed, std.sys.Stdio.Null } {
+        provide { http.Client.Stub(.empty()) } {
+            http.ClientStubCtrl.set_default_reply(.Some(.Ok { status: 404u16 }))
+            let kept = pass_of(model.Signals { repos: [model.Signal { repo: "a/b", stars: 3u64 }] }, Cache {})
+            assert kept.signals.repos[0u64].stars == 3u64
+            assert kept.tally.failed == 1u64
+            let fresh = pass_of(model.Signals {}, Cache {})
+            assert fresh.signals.repos.is_empty()
+        }
+    }
+}
+
+test "the written files are read back whole" {
+    provide { std.sys.MemFs } {
+        assert load_signals("data").repos.is_empty()
+        let signals = model.Signals { checked: "2026-12-30T06:00:00Z", repos: [model.Signal { repo: "a/b", stars: 3u64 }] }
+        save("data", signals, Cache { repos: [Tags { repo: "a/b", meta: "m" }] })?
+        assert load_signals("data").repos[0u64].stars == 3u64
+        assert load_cache("data").repos[0u64].meta == "m"
+        assert !std.sys.Fs.exists("data/signals.json.part")?
+    }
+}
+
+test "the fixture has a signal for every repository of the list" {
+    provide { std.sys.Host } {
+        let signals = std.json.decode<model.Signals>(std.sys.Fs.read_text("testdata/signals.json")?)?
+        let list = catalog.parse_catalog(std.sys.Fs.read_text("../data/entries.json")?)?
+        let repos = repos_of(list)
+        for i in 0..repos.len() {
+            assert signal_of(signals, repos[i]) is .Some(_)
+        }
+    }
+}

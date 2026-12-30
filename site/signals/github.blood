@@ -1,0 +1,75 @@
+/// The two GitHub replies the job reads, reduced to what a signal keeps. Pure.
+namespace awesome_blood.signals
+
+@derive(std.Json)
+pub struct License {
+    pub spdx_id: Option<str> = .None
+}
+
+@derive(std.Json)
+pub struct RepoReply {
+    pub stargazers_count: u64
+    pub pushed_at: Option<str> = .None
+    pub created_at: str = ""
+    pub license: Option<License> = .None
+    pub archived: bool = false
+}
+
+@derive(std.Json)
+pub struct Node {
+    pub r#type: str = ""
+    pub path: str = ""
+    pub size: u64 = 0u64
+}
+
+@derive(std.Json)
+pub struct TreeReply {
+    pub tree: Vec<Node>
+    /// GitHub cut the listing short; the share is then of the files it did list.
+    pub truncated: bool = false
+}
+
+/// The UTC day of an ISO 8601 time, or "" when there is none.
+pub fn day_of(time: str) -> str {
+    if time.len() < 10u64 { return "" }
+    time[0u64..10u64].clone()
+}
+
+priv fn spdx(license: Option<License>) -> str {
+    if license is .Some(l) {
+        if l.spdx_id is .Some(id) {
+            // GitHub's answer for a license file it cannot name.
+            if id != "NOASSERTION" { return id.clone() }
+        }
+    }
+    ""
+}
+
+/// Everything but `blood_permille`, which comes from the tree.
+pub fn parse_repo(name: str, text: str) -> model.Signal fails { std.json.Bad } {
+    let r = std.json.decode<RepoReply>(text)?
+    model.Signal {
+        repo: name.clone(),
+        stars: r.stargazers_count,
+        pushed: day_of(r.pushed_at.clone() ?? ""),
+        created: day_of(r.created_at),
+        license: spdx(r.license),
+        archived: r.archived,
+    }
+}
+
+/// Bytes in .blood files over all file bytes, in tenths of a percent.
+pub fn blood_permille(tree: [Node]) -> u64 {
+    let blood = 0u64
+    let all = 0u64
+    for i in 0..tree.len() {
+        if tree[i].r#type != "blob" { continue }
+        all += tree[i].size
+        if tree[i].path.ends_with(".blood") { blood += tree[i].size }
+    }
+    if all == 0u64 { 0u64 } else { blood * 1000u64 / all }
+}
+
+pub fn parse_tree(text: str) -> TreeReply fails { std.json.Bad } {
+    std.json.decode<TreeReply>(text)?
+}

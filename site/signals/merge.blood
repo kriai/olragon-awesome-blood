@@ -1,0 +1,63 @@
+/// The star history, and the shape of the two files the job writes. Pure.
+namespace awesome_blood.signals
+
+/// Days of history kept, today included.
+pub const KEEP_DAYS: u64 = 30u64
+
+/// The last ETags of one repository's two requests.
+@derive(Default, std.Json)
+pub struct Tags {
+    pub repo: str = ""
+    pub meta: str = ""
+    pub tree: str = ""
+}
+
+/// data/signals-etags.json
+@derive(Default, std.Json)
+pub struct Cache {
+    pub repos: Vec<Tags> = []
+}
+
+/// `old` with today's count added: one point a day, none before `first_day`.
+pub fn merge_history(old: [model.StarPoint], today: str, first_day: str, stars: u64) -> Vec<model.StarPoint> {
+    let out: Vec<model.StarPoint> = []
+    for i in 0..old.len() {
+        // Days are "YYYY-MM-DD", so they sort as text.
+        if old[i].day >= first_day && old[i].day < today { out.push(old[i].clone()) }
+    }
+    out.push(model.StarPoint { day: today.clone(), stars })
+    out
+}
+
+pub fn signal_of(signals: model.Signals, repo: str) -> Option<model.Signal> {
+    for i in 0..signals.repos.len() {
+        if signals.repos[i].repo == repo { return .Some(signals.repos[i].clone()) }
+    }
+    .None
+}
+
+pub fn history_of(signals: model.Signals, repo: str) -> Vec<model.StarPoint> {
+    for i in 0..signals.history.len() {
+        if signals.history[i].repo == repo { return signals.history[i].points.clone() }
+    }
+    []
+}
+
+pub fn tags_of(cache: Cache, repo: str) -> Tags {
+    for i in 0..cache.repos.len() {
+        let t = cache.repos[i].repo.clone()
+        if t == repo { return Tags { repo: repo.clone(), meta: cache.repos[i].meta.clone(), tree: cache.repos[i].tree.clone() } }
+    }
+    Tags { repo: repo.clone() }
+}
+
+/// The distinct repositories of the list, in its order: path entries share their repository's.
+pub fn repos_of(list: catalog.Catalog) -> Vec<str> {
+    let seen: Set<str> = Set.new()
+    let out: Vec<str> = []
+    for i in 0..list.entries.len() {
+        let repo = list.entries[i].repo.clone()
+        if seen.insert(repo.clone()) { out.push(move repo) }
+    }
+    out
+}
