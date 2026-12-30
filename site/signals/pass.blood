@@ -1,0 +1,111 @@
+/// One pass over the list: ask GitHub about each repository and merge the answers into
+/// what was known. A repository that cannot be read keeps its old numbers.
+namespace awesome_blood.signals
+
+pub struct Pass {
+    pub signals: model.Signals
+    pub cache: Cache
+    pub tally: Tally
+}
+
+/// What one repository's two requests came to.
+priv enum Read {
+    Got { signal: model.Signal, tags: Tags },
+    Missed,
+    Stopped,
+}
+
+priv fn miss(repo: str, status: u16) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("signals: ${repo} not read (HTTP ${status})")
+}
+
+priv fn read_repo(
+    options: Options, mut tally: Tally, repo: str, old: Option<model.Signal>, known: Tags,
+) -> Read needs { http.Client, std.sys.Clock, std.sys.Stdio } {
+    // An ETag is only worth sending when the numbers it stands for are still here.
+    let have = old.is_some()
+    let tags = Tags { repo: repo.clone() }
+    let previous = old.clone() ?? model.Signal { repo: repo.clone() }
+
+    let meta_tag = if have { known.meta.clone() } else { "" }
+    let signal = model.Signal {}
+    match get(options, mut tally, "/repos/${repo}", meta_tag) {
+        .Stop { status } => { miss(repo, status)
+            return .Stopped },
+        .Failed { status } => { miss(repo, status)
+            return .Missed },
+        .Same => {
+            signal = previous.clone()
+            tags.meta = meta_tag.clone()
+        },
+        .Fresh { body, etag } => {
+            let parsed: Result<model.Signal, std.json.Bad> = try { parse_repo(repo, body)? }
+            let .Ok(fresh) = parsed else {
+                miss(repo, 200u16)
+                return .Missed
+            }
+            signal = fresh.clone()
+            signal.blood_permille = previous.blood_permille
+            tags.meta = etag.clone()
+        },
+    }
+
+    let tree_tag = if have { known.tree.clone() } else { "" }
+    match get(options, mut tally, "/repos/${repo}/git/trees/HEAD?recursive=1", tree_tag) {
+        .Stop { status } => { miss(repo, status)
+            return .Stopped },
+        .Failed { status } => {
+            miss(repo, status)
+            // Without an earlier share there is nothing true to say about this repository.
+            if !have { return .Missed }
+        },
+        .Same => tags.tree = tree_tag.clone(),
+        .Fresh { body, etag } => {
+            let parsed: Result<TreeReply, std.json.Bad> = try { parse_tree(body)? }
+            if parsed is .Ok(reply) {
+                signal.blood_permille = blood_permille(reply.tree.view_of())
+                if reply.truncated { tally.truncated += 1u64 }
+                tags.tree = etag.clone()
+            } else {
+                miss(repo, 200u16)
+                if !have { return .Missed }
+            }
+        },
+    }
+    .Got { signal: move signal, tags: move tags }
+}
+
+/// `today` and `first_day` are the ends of the history window.
+pub fn run_pass(
+    options: Options, repos: [str], old: model.Signals, cache: Cache, today: str, first_day: str,
+) -> Pass needs { http.Client, std.sys.Clock, std.sys.Stdio } {
+    let signals = model.Signals { checked: old.checked.clone() }
+    let tags = Cache {}
+    let tally = Tally {}
+    for i in 0..repos.len() {
+        let repo = repos[i].clone()
+        let before = signal_of(old, repo)
+        let history = history_of(old, repo)
+        let got: Option<model.Signal> = .None
+        if !tally.stopped {
+            match read_repo(options, mut tally, repo, before, tags_of(cache, repo)) {
+                .Got { signal, tags: fresh } => {
+                    got = .Some(signal.clone())
+                    tags.repos.push(Tags { repo: repo.clone(), meta: fresh.meta.clone(), tree: fresh.tree.clone() })
+                },
+                .Missed => tally.failed += 1u64,
+                .Stopped => tally.stopped = true,
+            }
+        }
+        if got is .Some(signal) {
+            tally.read += 1u64
+            history = merge_history(history.view_of(), today, first_day, signal.stars)
+            signals.repos.push(signal.clone())
+        } else {
+            tags.repos.push(tags_of(cache, repo))
+            if before is .Some(kept) { signals.repos.push(kept.clone()) }
+        }
+        if !history.is_empty() { signals.history.push(model.StarHistory { repo: move repo, points: move history }) }
+    }
+    Pass { signals: move signals, cache: move tags, tally: move tally }
+}

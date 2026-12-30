@@ -1,0 +1,13 @@
+/// What GitHub says about each entry's repository, read by a daily job into data/signals.json.
+Package {
+    name: "awesome_blood.signals"
+    src: "."
+    entry: "awesome_blood.signals.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "model" }
+        Dep { name: "catalog" }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

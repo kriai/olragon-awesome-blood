@@ -1,0 +1,74 @@
+/// The job: `signals --root <repo> --data <folder>`. With GITHUB_TOKEN it runs unpaced.
+namespace awesome_blood.signals
+
+@derive(cli.Command)
+pub struct Args {
+    @cli.Command(long: "root", help: "Repository folder holding data/entries.json", default: "..")
+    pub root: str
+    @cli.Command(long: "data", help: "Folder for signals.json and signals-etags.json", default: "data")
+    pub data: str
+}
+
+priv fn stamp(t: std.time.Timestamp) -> str {
+    // "YYYY-MM-DDTHH:MM:SS", without the fraction.
+    "${std.time.format_rfc3339(t)[0u64..19u64]}Z"
+}
+
+priv fn days_before(t: std.time.Timestamp, days: u64) -> str {
+    let earlier = std.time.add(t, std.time.seconds(0i64 - days.to_i64() * 86400i64)) ?? t
+    day_of(std.time.format_rfc3339(earlier))
+}
+
+/// Reads the list and the old files, makes one pass, writes the new ones.
+priv fn run(args: Args, options: Options) -> u8 needs {
+    http.Client, std.sys.Fs, std.sys.Clock, std.sys.Stdio
+} fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let list = catalog.parse_catalog(std.sys.Fs.read_text("${args.root}/data/entries.json")?)?
+    let repos = repos_of(list)
+    let old = load_signals(args.data)
+    let cache = load_cache(args.data)
+    let began = std.sys.Clock.wall()
+    let timer = std.time.Timer.start()
+    let pass = run_pass(
+        options, repos.view_of(), old, cache,
+        day_of(std.time.format_rfc3339(began)), days_before(began, KEEP_DAYS - 1u64),
+    )
+    let seconds = std.time.Timer.elapsed_ms(timer) / 1000u64
+    std.sys.Stdio.eprintln(
+        "signals: ${pass.tally.read} of ${repos.len()} repos read, ${pass.tally.failed} failed, ${pass.tally.calls} calls, ${pass.tally.not_modified} not modified, ${pass.tally.truncated} truncated trees, took ${seconds} s",
+    )
+    if pass.tally.read == 0u64 {
+        std.sys.Stdio.eprintln("signals: nothing read, files left as they were")
+        return 1u8
+    }
+    // A pass cut short keeps the old time: the list as a whole was not checked.
+    if !pass.tally.stopped { pass.signals.checked = stamp(std.sys.Clock.wall()) }
+    save(args.data, pass.signals, pass.cache)?
+    if pass.tally.stopped { 1u8 } else { 0u8 }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        std.sys.Process.ignore_sigpipe()
+        let args = cli.parse_self<Args>() catch {
+            usage => return cli.report(move usage),
+        }
+        let token = std.sys.Env.var("GITHUB_TOKEN") ?? ""
+        let pace_s = if token.is_empty() { PACE_SECONDS } else { 0i64 }
+        let options = Options { token: move token, pace_s }
+        try {
+            provide { std.sys.Dns.Live, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig.default()) } {
+                provide { http.Client.Redirects(http.RedirectConfig {}) } { run(args, options)? }
+            }
+        } catch {
+            std.sys.IoError { path, kind } => {
+                std.sys.Stdio.eprintln("signals: ${kind} ${path}")
+                1u8
+            },
+            std.Malformed { .. } | std.json.Bad { .. } => {
+                std.sys.Stdio.eprintln("signals: data/entries.json does not match the expected shape")
+                1u8
+            },
+        }
+    }
+}

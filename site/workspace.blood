@@ -9,6 +9,7 @@ Workspace {
         "vitals",
         "visitors",
         "server",
+        "signals",
     ]
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }
