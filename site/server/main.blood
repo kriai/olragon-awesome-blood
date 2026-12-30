@@ -11,6 +11,8 @@ pub struct Args {
     pub root: str
     @cli.Command(long: "assets", help: "Folder of built files (default: <root>/site/dist)", default: "")
     pub assets: str
+    @cli.Command(long: "data", help: "Folder the jobs on this machine write to; its files win over the shipped ones", default: "")
+    pub data: str
     @cli.Command(long: "media-dir", help: "The media job's folder (default: <root>/data/media)", default: "")
     pub media_dir: str
     @cli.Command(long: "vitals", help: "proc (Linux) or fixture (made-up readings)", default: "proc")
@@ -145,7 +147,7 @@ priv fn run(args: Args, listen: Listen, source: Source) -> () needs {
     let Loaded { settings, list, icons } = load(args.root, args.assets, args.media_dir)?
     let drawn: std.sync.Mutex<Drawn> = std.sync.Mutex.new(Drawn {})
     let media_dir = settings.media_dir.clone()
-    provide { Site.Fixed(settings), Listing.Cached(list, icons, media_dir, drawn), FeedData.Files(args.root.clone()) } {
+    provide { Site.Fixed(settings), Listing.Cached(list, icons, media_dir, drawn), FeedData.Files(args.data.clone(), args.root.clone()) } {
         Listing.refresh()
         let api = source.api.clone()
         if source.kind == "fixture" {

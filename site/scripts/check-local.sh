@@ -59,6 +59,12 @@ grep -q 'class="trace trace-large"' "$TMP/vitals.html" || fail "no trace on /vit
 grep -q '<h2>Visitors</h2>' "$TMP/vitals.html" || fail "no visitors section with the fixture"
 echo "ok /vitals has the trace and the fixture visitors"
 
+grep -q 'role="search"' "$TMP/home.html" || fail "no search on /"
+curl -s "$BASE/?q=browser&sort=stars" >"$TMP/find.html"
+grep -q 'class="entries results"' "$TMP/find.html" || fail "/?q= is not a flat list"
+curl -s "$BASE/?q=zzzznothing" | grep -q 'Nothing matches' || fail "no empty state"
+echo "ok / searches"
+
 curl -s "$BASE/how" >"$TMP/how.html"
 grep -q 'Requests since start' "$TMP/how.html" || fail "no live numbers on /how"
 # The screenshot engine is on /how only where the media job has run.

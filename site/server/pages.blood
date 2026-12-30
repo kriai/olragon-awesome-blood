@@ -92,11 +92,11 @@ priv fn home_body(snap: model.Snapshot, wasm: str, count: u64, list: str, mut v:
     footer(mut v)
 }
 
-pub fn home_page(snap: model.Snapshot) -> str needs { Site, Listing, FeedData, std.sys.Clock } {
+pub fn home_page(snap: model.Snapshot, f: Finding) -> str needs { Site, Listing, std.sys.Clock } {
     let version = Site.version()
     let wasm = asset_url(version, "island.wasm")
     let count = Site.entry_count()
-    let list = "${checked_note()}${Listing.html()}"
+    let list = "${checked_note(f.signals.checked)}${Listing.html(f)}"
     let meta = PageMeta {
         title: "Awesome Blood: projects written in Blood",
         description: "A list of ${count} projects written in Blood or made for it, with their sites and repositories.",

@@ -1,18 +1,19 @@
-/// The rendered list. The media job replaces its manifest once a day, so the list is drawn again
-/// when that file changes.
+/// The list of the home page. The media job replaces its manifest once a day, so the manifest is
+/// kept in memory and read again when that file changes.
 namespace awesome_blood.server
 
 pub shareable service Listing {
-    fn html() -> str
+    /// The list as one request asks for it.
+    fn html(f: Finding) -> str
     /// Whether the media job has written a manifest on this machine.
     fn has_media() -> bool
-    /// Draws the list again when the manifest has changed.
+    /// Reads the manifest again when it has changed.
     fn refresh()
 }
 
 struct Drawn {
     changed_ns: i64 = -1i64
-    html: str = ""
+    media: manifest.Manifest = manifest.Manifest {}
 }
 
 priv fn manifest_changed(dir: str) -> i64 needs { std.sys.Fs } {
@@ -35,8 +36,9 @@ pub layer Listing.Cached(
     move media_dir: str,
     move drawn: std.sync.Mutex<Drawn>,
 ): Listing needs { std.sys.Fs } {
-    fn html() -> str {
-        drawn.with { mut d => d.html.clone() }
+    fn html(f: Finding) -> str {
+        let media = drawn.with { mut d => d.media.clone() }
+        render_list(list, icons, media, f)
     }
 
     fn has_media() -> bool {
@@ -48,10 +50,10 @@ pub layer Listing.Cached(
         let changed = manifest_changed(media_dir)
         let known = drawn.with { mut d => d.changed_ns }
         if known == changed { return }
-        let markup = render_list(list, icons, load_media(media_dir))
+        let media = load_media(media_dir)
         drawn.with { mut d =>
             d.changed_ns = changed
-            d.html = markup.clone()
+            d.media = media.clone()
         }
     }
 }

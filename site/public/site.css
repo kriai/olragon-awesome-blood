@@ -252,3 +252,24 @@ button.thumb:hover { border-color: var(--arterial); }
 .changed li { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--venous); }
 .changed .name { font-size: 16px; }
 .repo { font-family: var(--mono); font-size: 14px; color: var(--dim); overflow-wrap: anywhere; }
+
+/* unit F */
+.find { margin-top: 32px; max-width: 68ch; }
+.find label { display: block; font-size: 14px; color: var(--dim); margin-bottom: 4px; }
+.find-field { display: flex; gap: 8px; }
+.find input, .find button { font: inherit; border: 1px solid var(--venous); border-radius: 0; padding: 8px 12px; }
+.find input { flex: 1; min-width: 0; background: transparent; color: var(--plasma); }
+.find input:focus { border-color: var(--arterial); }
+.find button { background: transparent; color: var(--arterial); cursor: pointer; }
+.find button:hover { border-color: var(--arterial); }
+.find-controls { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-top: 12px; font-size: 14px; }
+.find-controls span { color: var(--dim); }
+.find-controls a { padding: 2px 0; text-decoration: none; }
+.find-controls a:hover { text-decoration: underline; }
+.find-controls a[aria-current] { color: var(--plasma); border-bottom: 2px solid var(--arterial); }
+.find-count { margin-top: 16px; font: 400 14px var(--mono); color: var(--dim); }
+.find-empty { margin-top: 16px; }
+.results { margin-top: 8px; }
+.entry-signal { font: 400 14px/1.55 var(--mono); color: var(--dim); font-variant-numeric: tabular-nums; }
+.entry.quiet .entry-desc { color: color-mix(in srgb, var(--dim) 85%, var(--plasma)); }
+.entry.quiet .name { color: color-mix(in srgb, var(--arterial) 45%, var(--dim)); }

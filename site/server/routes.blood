@@ -111,7 +111,11 @@ pub layer Routes: http.Exchange needs {
             return .Reply(move r)
         }
         let id = meta.route_id
-        if id == R_HOME { return .Reply(html(req, 200u16, home_page(History.snapshot()))) }
+        if id == R_HOME {
+            let signals = FeedData.read().signals.clone()
+            let f = finding(std.text.from_utf8_lossy(req.query()), move signals)
+            return .Reply(html(req, 200u16, home_page(History.snapshot(), f)))
+        }
         if id == R_VITALS { return .Reply(html(req, 200u16, vitals_page(current()))) }
         if id == R_HOW { return .Reply(html(req, 200u16, how_response())) }
         if id == R_EVENTS {
