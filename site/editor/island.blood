@@ -1,0 +1,546 @@
+/// The editor in the browser. The server draws the controls and a still frame; this loads the body,
+/// then draws it with the chosen back end after every change and on every tick of the clock.
+namespace editor
+
+/// What the server tells the island.
+@derive(Eq, Show, web.Wire)
+pub struct Props {
+    pub settings: Settings
+    pub parts: Vec<Part>
+    pub coarse_url: str
+    pub fine_url: str
+    pub flow_url: str
+}
+
+impl Default for Props {
+    fn default() -> Props {
+        Props { settings: Default.default<Settings>(), parts: [], coarse_url: "", fine_url: "", flow_url: "" }
+    }
+}
+
+pub struct State {
+    pub set: Settings
+    pub parts: Vec<Part>
+    pub coarse_url: str
+    pub fine_url: str
+    pub flow_url: str
+    /// The body as loaded: the light model for SVG, Canvas and text, the full one for WebGL.
+    pub coarse: scene.Model
+    pub fine: scene.Model
+    pub flow: scene.Flow
+    /// The graph the server ships, to go back to.
+    pub flow_given: str
+    pub flow_text: str
+    pub flow_error: str
+    pub blood: scene.Blood
+    pub ticks: u64
+    /// The frame of the SVG and text back ends, which the page holds as markup.
+    pub frame: str
+    pub drawn: u64
+    /// The WebGL canvas on the page has the meshes.
+    pub uploaded: bool
+    pub dragging: bool
+    pub at_x: f32
+    pub at_y: f32
+    /// The script runs. False in the first drawing, which must match the server's.
+    pub live: bool
+    pub reduced: bool
+    pub load_failed: bool
+}
+
+/// The state holds meshes and is rebuilt from the props, so a snapshot of it is not restored.
+impl web.Wire for State {
+    fn schema() -> u64 { web.Wire.schema<Props>() }
+    fn put(_x: State, mut _out: web.WireOut) {}
+    fn take(mut _src: web.WireIn) -> State fails { web.WireError } { fail web.WireError.BadData }
+}
+
+pub enum Msg {
+    /// The first message, once the page's markup has been taken over.
+    Start
+    Tick
+    View(Backend)
+    Look(bool)
+    Zoom(str)
+    Yaw(str)
+    Pitch(str)
+    Bpm(str)
+    Cells(str)
+    Rotate
+    Play
+    Vessels
+    Dots
+    ShowPart(u64)
+    Colour(u64, str)
+    FlowText(str)
+    FlowReset
+    Down(f32, f32)
+    Move(f32, f32)
+    Up
+    GotCoarse(Result<web.Reply, web.FetchErr>)
+    GotFine(Result<web.Reply, web.FetchErr>)
+    GotFlow(Result<web.Reply, web.FetchErr>)
+    Retry
+}
+
+priv fn no_model() -> scene.Model { scene.Model { meshes: [], layers: [] } }
+
+pub fn init(move p: Props) -> State {
+    State {
+        set: p.settings, parts: p.parts.clone(), coarse_url: p.coarse_url.clone(), fine_url: p.fine_url.clone(),
+        flow_url: p.flow_url.clone(), coarse: no_model(), fine: no_model(), flow: scene.Flow { nodes: [], edges: [] },
+        flow_given: "", flow_text: "", flow_error: "",
+        blood: scene.Blood { bpm: p.settings.bpm, particles: [], phase: 0.0, rng: SEED },
+        ticks: 0u64, frame: "", drawn: 0u64, uploaded: false, dragging: false, at_x: 0.0, at_y: 0.0, live: false, reduced: false,
+        load_failed: false,
+    }
+}
+
+priv fn load(s: State, mut cmds: web.Cmds<Msg>) {
+    if s.coarse.meshes.is_empty() { cmds.fetch("coarse", s.coarse_url) }
+    if s.flow_given.is_empty() { cmds.fetch("flow", s.flow_url) }
+}
+
+priv fn mount(mut s: State, env: web.Env, mut _cmds: web.Cmds<Msg>) {
+    s.reduced = env.motion is .Reduced
+}
+
+/// Milliseconds between two frames: the heavier a back end is to draw, the fewer it draws.
+priv fn pace(b: Backend) -> u64 {
+    match b {
+        .Svg => 125u64,
+        .Ascii => 66u64,
+        .Canvas | .Gl => 33u64,
+    }
+}
+
+priv fn ready(s: State) -> bool { !s.coarse.meshes.is_empty() && !s.flow_given.is_empty() }
+
+priv fn moving(s: State) -> bool { ready(s) && (s.set.playing || s.set.rotate) && !s.dragging }
+
+priv fn reseed(mut s: State) {
+    let phase = s.blood.phase
+    s.blood = scene.Blood.seed(s.flow, s.set.bpm, s.set.cells, SEED)
+    s.blood.phase = phase
+}
+
+/// Draws the current state with the chosen back end.
+priv fn paint(mut s: State, mut cmds: web.Cmds<Msg>) {
+    if !ready(s) { return }
+    match s.set.backend {
+        .Svg => {
+            let bits = apply_parts(mut s.coarse, s.parts)
+            let out = render.svg(s.coarse, s.flow, s.blood, view_of(s.coarse, s.set, bits, s.blood.phase, WIDTH, HEIGHT), LABEL)
+            s.frame = out.text.clone()
+            s.drawn = out.stats.drawn
+        },
+        .Ascii => {
+            let bits = apply_parts(mut s.coarse, s.parts)
+            let out = render.ascii(s.coarse, s.flow, s.blood, view_of(s.coarse, s.set, bits, s.blood.phase, COLS, ROWS), false)
+            s.frame = out.text.clone()
+            s.drawn = out.stats.drawn
+        },
+        .Canvas => {
+            let bits = apply_parts(mut s.coarse, s.parts)
+            let c = web.Canvas2d.new()
+            let stats = render.canvas(mut c, s.coarse, s.flow, s.blood, view_of(s.coarse, s.set, bits, s.blood.phase, WIDTH, HEIGHT), 1.5, 0u64)
+            s.drawn = stats.drawn
+            cmds.canvas2d("#body-canvas", c.to_vec())
+        },
+        .Gl => {
+            // The light model stands in until the full one has arrived.
+            let full = !s.fine.meshes.is_empty()
+            let bits = if full { apply_parts(mut s.fine, s.parts) } else { apply_parts(mut s.coarse, s.parts) }
+            let g = web.GpuBuf.new()
+            let model_view = if full {
+                view_of(s.fine, s.set, bits, s.blood.phase, WIDTH, HEIGHT)
+            } else {
+                view_of(s.coarse, s.set, bits, s.blood.phase, WIDTH, HEIGHT)
+            }
+            if !s.uploaded {
+                if full { render.upload(mut g, s.fine) } else { render.upload(mut g, s.coarse) }
+                s.uploaded = true
+            }
+            let stats = if full {
+                render.frame(mut g, s.fine, s.flow, s.blood, model_view, 1.5)
+            } else {
+                render.frame(mut g, s.coarse, s.flow, s.blood, model_view, 1.5)
+            }
+            s.drawn = stats.drawn
+            cmds.gpu("#body-gl", g.to_vec())
+        },
+    }
+}
+
+priv fn read_model(got: Result<web.Reply, web.FetchErr>) -> Option<scene.Model> {
+    match got {
+        .Ok(reply) => {
+            let m: Result<scene.Model, scene.BadModel> = try { scene.decode_bmesh(reply.body)? }
+            match move m {
+                .Ok(model) => .Some(move model),
+                .Err(_) => .None,
+            }
+        },
+        .Err(_) => .None,
+    }
+}
+
+priv fn number(text: str, fallback: f32, lo: f32, hi: f32) -> f32 {
+    let v = std.num.parse_f64(text) catch {
+        std.Malformed { .. } => return fallback,
+    }
+    std.f32.clamp(v.to_f32(), lo, hi)
+}
+
+priv fn use_flow(mut s: State, text: str) {
+    s.flow_text = text.clone()
+    match move read_flow(text) {
+        .Ok(flow) => {
+            s.flow = move flow
+            s.flow_error = ""
+            reseed(mut s)
+        },
+        .Err(why) => { s.flow_error = move why },
+    }
+}
+
+/// Half a degree of turn for each pixel of drag.
+priv fn drag(mut s: State, x: f32, y: f32) {
+    let yaw = s.set.yaw - (x - s.at_x) * 0.5
+    s.set.yaw = if yaw > 180.0 { yaw - 360.0 } else if yaw < -180.0 { yaw + 360.0 } else { yaw }
+    s.set.pitch = std.f32.clamp(s.set.pitch + (y - s.at_y) * 0.5, -85.0, 85.0)
+    s.at_x = x
+    s.at_y = y
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    match move msg {
+        .Start => {
+            s.live = true
+            // Reduced motion: nothing moves until it is asked to.
+            if s.reduced {
+                s.set.playing = false
+                s.set.rotate = false
+            }
+            load(s, mut cmds)
+            if s.set.backend is .Gl { cmds.fetch("fine", s.fine_url) }
+        },
+        .Tick => {
+            s.ticks += 1u64
+            let dt = pace(s.set.backend).to_f32() / 1000.0
+            if s.set.playing { scene.tick(s.flow, mut s.blood, dt) }
+            if s.set.rotate {
+                let yaw = s.set.yaw + 18.0 * dt
+                s.set.yaw = if yaw > 180.0 { yaw - 360.0 } else { yaw }
+            }
+        },
+        .View(b) => {
+            s.set.backend = b
+            s.uploaded = false
+            s.frame = ""
+            if b is .Gl && s.fine.meshes.is_empty() { cmds.fetch("fine", s.fine_url) }
+        },
+        .Look(heart) => { s.set.heart = heart },
+        .Zoom(v) => { s.set.zoom = number(v, s.set.zoom, MIN_ZOOM, MAX_ZOOM) },
+        .Yaw(v) => { s.set.yaw = number(v, s.set.yaw, -180.0, 180.0) },
+        .Pitch(v) => { s.set.pitch = number(v, s.set.pitch, -85.0, 85.0) },
+        .Bpm(v) => {
+            s.set.bpm = number(v, s.set.bpm, MIN_BPM, MAX_BPM)
+            s.blood.bpm = s.set.bpm
+        },
+        .Cells(v) => {
+            s.set.cells = number(v, s.set.cells.to_f32(), 0.0, MAX_CELLS.to_f32()).to_u32()
+            reseed(mut s)
+        },
+        .Rotate => { s.set.rotate = !s.set.rotate },
+        .Play => { s.set.playing = !s.set.playing },
+        .Vessels => { s.set.show_flow = !s.set.show_flow },
+        .Dots => { s.set.show_cells = !s.set.show_cells },
+        .ShowPart(i) => {
+            if i < s.parts.len() { s.parts[i].on = !s.parts[i].on }
+        },
+        .Colour(i, text) => {
+            if i < s.parts.len() && parse_colour(text) is .Some(rgb) { s.parts[i].rgb = rgb }
+        },
+        .FlowText(text) => use_flow(mut s, text),
+        .FlowReset => {
+            let given = s.flow_given.clone()
+            use_flow(mut s, given)
+        },
+        .Down(x, y) => {
+            s.dragging = true
+            s.at_x = x
+            s.at_y = y
+            cmds.skip_draw()
+            return
+        },
+        .Move(x, y) => drag(mut s, x, y),
+        .Up => { s.dragging = false },
+        .GotCoarse(got) => {
+            match move read_model(got) {
+                .Some(model) => {
+                    s.coarse = move model
+                    s.load_failed = false
+                },
+                .None => { s.load_failed = true },
+            }
+        },
+        .GotFine(got) => {
+            // Without it WebGL keeps the light model, and asks again when it is picked again.
+            if read_model(got) is .Some(model) {
+                s.fine = model.clone()
+                s.uploaded = false
+            }
+        },
+        .GotFlow(got) => {
+            match got {
+                .Ok(reply) => {
+                    let shipped = reply.text()
+                    let text = match read_flow(shipped) {
+                        .Ok(f) => flow_lines(f),
+                        .Err(_) => shipped.clone(),
+                    }
+                    s.flow_given = text.clone()
+                    use_flow(mut s, text)
+                },
+                .Err(_) => { s.load_failed = true },
+            }
+        },
+        .Retry => {
+            s.load_failed = false
+            load(s, mut cmds)
+            return
+        },
+    }
+    paint(mut s, mut cmds)
+}
+
+priv fn input(mut v: web.View<Msg>, kind: str, name: str, value: str, checked: bool) {
+    v.attr("type", kind)
+    v.attr("name", name)
+    v.value(value)
+    v.core.set_bool_prop("checked", checked)
+}
+
+/// A tick box or a radio button with its words; `msg` is sent when it changes.
+priv fn choice(mut v: web.View<Msg>, kind: str, name: str, value: str, checked: bool, text: str, msg: () -> Msg) {
+    v.el("label", class: "choice") { v =>
+        v.el("input") { v =>
+            input(mut v, kind, name, value, checked)
+            v.on(web.CHANGE, web.Listen {}) { _e => .Some(msg()) }
+        }
+        v.span { v => v.text(text) }
+    }
+}
+
+struct Range {
+    name: str
+    title: str
+    /// The value in words, beside the title.
+    shown: str
+    value: str
+    lo: str
+    hi: str
+    step: str
+}
+
+priv fn slider(mut v: web.View<Msg>, r: Range, msg: (str) -> Msg) {
+    v.el("label", class: "slider") { v =>
+        v.span(class: "slider-name") { v => v.text(r.title) }
+        v.span(class: "num") { v => v.text(r.shown) }
+        v.el("input") { v =>
+            v.attr("type", "range")
+            v.attr("name", r.name)
+            v.attr("min", r.lo)
+            v.attr("max", r.hi)
+            v.attr("step", r.step)
+            v.value(r.value)
+            v.on(web.INPUT, web.Listen {}) { e => .Some(msg(e.value.clone())) }
+        }
+    }
+}
+
+priv fn group(mut v: web.View<Msg>, title: str, body: (mut web.View<Msg>) -> ()) {
+    v.el("fieldset") { v =>
+        v.el("legend") { v => v.text(title) }
+        body(mut v)
+    }
+}
+
+priv fn one_decimal(x: f32) -> str {
+    let n = (x * 10.0 + 0.5).to_u64()
+    "${n / 10u64}.${n % 10u64}"
+}
+
+/// The nearest whole number.
+priv fn whole(x: f32) -> str { "${std.f32.floor(x + 0.5).to_i64()}" }
+
+priv fn part_title(name: str) -> str {
+    match name {
+        "skeleton" => "Skeleton",
+        "brain" => "Brain",
+        "heart" => "Heart",
+        "lungs" => "Lungs",
+        "arteries" => "Arteries",
+        "veins" => "Veins",
+        _ => name.clone(),
+    }
+}
+
+/// The body, once it is loaded. Until then the page shows the frame the server drew.
+priv fn stage(s: State, mut v: web.View<Msg>) {
+    v.div(class: "live") { v =>
+        if !ready(s) { return }
+        v.attr("data-live", s.set.backend.id())
+        v.on(web.POINTER_DOWN, web.Listen { prevent: true }) { e => .Some(.Down(e.x, e.y)) }
+        let dragging = s.dragging
+        v.on(web.POINTER_MOVE, web.Listen {}) { e => if dragging { .Some(.Move(e.x, e.y)) } else { .None } }
+        match s.set.backend {
+            .Canvas => v.el("canvas", key: "canvas") { v =>
+                v.attr("id", "body-canvas")
+                v.attr("role", "img")
+                v.attr("aria-label", LABEL)
+            },
+            .Gl => v.el("canvas", key: "webgl") { v =>
+                v.attr("id", "body-gl")
+                v.attr("role", "img")
+                v.attr("aria-label", LABEL)
+            },
+            .Svg => v.el("div", key: "svg", class: "svg-frame") { v => v.html(web.Html.trusted(s.frame)) },
+            .Ascii => v.el("pre", key: "ascii", class: "text-frame") { v =>
+                v.attr("role", "img")
+                v.attr("aria-label", LABEL)
+                v.text(s.frame)
+            },
+        }
+    }
+}
+
+priv fn thousands(n: u64) -> str {
+    if n < 1000u64 { return "${n}" }
+    let rest = n % 1000u64
+    let pad = if rest < 10u64 { "00" } else if rest < 100u64 { "0" } else { "" }
+    "${thousands(n / 1000u64)},${pad}${rest}"
+}
+
+priv fn status(s: State, mut v: web.View<Msg>) {
+    v.p(class: "status") { v =>
+        v.attr("aria-live", "polite")
+        if s.load_failed {
+            v.text("The body did not arrive. Asking again in a moment.")
+        } else if !s.live {
+            v.text("A still picture. With JavaScript it moves.")
+        } else if !ready(s) {
+            v.text("Loading the body")
+        } else {
+            v.text("${thousands(s.drawn)} triangles drawn. Drag the body to turn it.")
+        }
+    }
+}
+
+priv fn controls(s: State, mut v: web.View<Msg>) {
+    v.el("form", class: "controls") { v =>
+        v.attr("method", "get")
+        v.attr("action", "/body/editor")
+        v.el("input") { v => input(mut v, "hidden", "set", "1", false) }
+        group(mut v, "Drawn with") { v =>
+            let all: Vec<Backend> = [.Gl, .Canvas, .Svg, .Ascii]
+            for i in 0..all.len() {
+                let b = all[i]
+                choice(mut v, "radio", "view", b.id(), s.set.backend == b, b.title()) { => .View(b) }
+            }
+        }
+        group(mut v, "Camera") { v =>
+            choice(mut v, "radio", "look", "heart", s.set.heart, "Turn about the heart") { => .Look(true) }
+            choice(mut v, "radio", "look", "body", !s.set.heart, "Turn about the whole body") { => .Look(false) }
+            let zoom = one_decimal(s.set.zoom)
+            slider(mut v, Range { name: "zoom", title: "Distance", shown: zoom.clone(), value: zoom.clone(), lo: "1.2", hi: "4", step: "0.1" }) { x => .Zoom(x.clone()) }
+            let yaw = whole(s.set.yaw)
+            slider(mut v, Range { name: "yaw", title: "Turn", shown: "${yaw} degrees", value: yaw.clone(), lo: "-180", hi: "180", step: "1" }) { x => .Yaw(x.clone()) }
+            let pitch = whole(s.set.pitch)
+            slider(mut v, Range { name: "pitch", title: "Tilt", shown: "${pitch} degrees", value: pitch.clone(), lo: "-85", hi: "85", step: "1" }) { x => .Pitch(x.clone()) }
+            choice(mut v, "checkbox", "rotate", "1", s.set.rotate, "Turn by itself") { => .Rotate }
+        }
+        group(mut v, "Heart and blood") { v =>
+            let bpm = s.set.bpm.to_u32()
+            slider(mut v, Range { name: "bpm", title: "Heart rate", shown: "${bpm} a minute", value: "${bpm}", lo: "30", hi: "180", step: "1" }) { x => .Bpm(x.clone()) }
+            slider(mut v, Range { name: "cells", title: "Blood cells shown", shown: "${s.set.cells}", value: "${s.set.cells}", lo: "0", hi: "600", step: "10" }) { x => .Cells(x.clone()) }
+            choice(mut v, "checkbox", "beat", "1", s.set.playing, "Heart beats and blood moves") { => .Play }
+        }
+        group(mut v, "Parts and colours") { v =>
+            for i in 0..s.parts.len() {
+                let part = s.parts[i].clone()
+                let title = part_title(part.name)
+                v.div(class: "part") { v =>
+                    choice(mut v, "checkbox", "part", part.name, part.on, title) { => .ShowPart(i) }
+                    v.el("input") { v =>
+                        v.attr("type", "color")
+                        v.attr("name", "colour-${part.name}")
+                        v.attr("aria-label", "Colour of ${title}")
+                        v.value(colour_text(part.rgb))
+                        v.on(web.INPUT, web.Listen {}) { e => .Some(.Colour(i, e.value.clone())) }
+                    }
+                }
+            }
+        }
+        group(mut v, "Circulation") { v =>
+            choice(mut v, "checkbox", "vessels", "1", s.set.show_flow, "Show the path the blood takes") { => .Vessels }
+            choice(mut v, "checkbox", "dots", "1", s.set.show_cells, "Show the blood cells") { => .Dots }
+            if s.live {
+                v.el("label", class: "flow-label") { v =>
+                    v.span { v => v.text("The path as JSON: points, and vessels from point a to point b. Changes apply as you type.") }
+                    v.el("textarea", class: "flow-text") { v =>
+                        v.attr("rows", "12")
+                        v.attr("spellcheck", "false")
+                        // Unwrapped, so the line an error names is the line on screen.
+                        v.attr("wrap", "off")
+                        v.value(s.flow_text)
+                        v.on(web.INPUT, web.Listen {}) { e => .Some(.FlowText(e.value.clone())) }
+                    }
+                }
+                v.p(class: "flow-error") { v =>
+                    v.attr("role", "status")
+                    if !s.flow_error.is_empty() {
+                        v.text("${s.flow_error} The body keeps the last path that worked.")
+                    }
+                }
+                v.button("reset", "Back to the given path", .FlowReset, class: "reset")
+            }
+        }
+        // Disabled once the script runs, so that Enter in a control does not reload the page.
+        v.el("button", class: "redraw") { v =>
+            v.attr("type", "submit")
+            v.core.set_bool_prop("disabled", s.live)
+            v.text("Draw with these settings")
+        }
+    }
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    v.on_fetch("coarse") { move got => .GotCoarse(move got) }
+    v.on_fetch("fine") { move got => .GotFine(move got) }
+    v.on_fetch("flow") { move got => .GotFlow(move got) }
+    if !s.live { v.after("start", std.time.millis(0i64), .Start) }
+    if s.load_failed { v.after("retry", std.time.millis(3000i64), .Retry) }
+    // A fired timer is armed again only under another name, so the name alternates.
+    if moving(s) {
+        let key = if s.ticks % 2u64 == 0u64 { "tick" } else { "tock" }
+        v.after(key, std.time.millis(pace(s.set.backend).to_i64()), .Tick)
+    }
+    // Also here: a drag that ends beside the body still ends.
+    v.div(class: "editor-island") { v =>
+        v.on(web.POINTER_UP, web.Listen {}) { _e => .Some(.Up) }
+        v.on(web.POINTER_CANCEL, web.Listen {}) { _e => .Some(.Up) }
+        stage(s, mut v)
+        status(s, mut v)
+        controls(s, mut v)
+    }
+}
+
+pub fn part() -> web.Part<State, Msg, Props> {
+    web.Part.from("body-editor", init, draw, on).on_mount(mount)
+}
+
+pub fn islands(mut b: web.Bundle) {
+    b.add(part())
+}

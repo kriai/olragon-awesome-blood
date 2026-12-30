@@ -18,6 +18,8 @@ Workspace {
         "scene",
         "body",
         "render",
+        "editor",
+        "editor-wasm",
         "scripts/render-demo",
     ]
     grants: [
