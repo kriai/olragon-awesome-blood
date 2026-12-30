@@ -980,6 +980,11 @@
       "site": "https://devswha.github.io/awesome-blood/",
       "x": "https://x.com/BkashJosi/status/2138078416956223761",
       "desc": "Star-ranked list of projects and learning resources, built with Blood."
+    },
+    {
+      "section": "lists",
+      "repo": "iambsp/awesome-blood",
+      "desc": "Another list of projects built with Blood, each entry checked against its own repository."
     }
   ]
 }

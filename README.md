@@ -226,6 +226,7 @@ More places that track Blood projects.
 - [ecosystem-watch](https://github.com/build-on-blood/ecosystem-watch) <a href="https://github.com/build-on-blood/ecosystem-watch"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A read-only record of projects built with Blood: verified builds, digests, open leads.
 - [State of Blood](https://github.com/build-on-blood/state-of-blood) <a href="https://github.com/build-on-blood/state-of-blood"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A weekly dispatch of new Blood builds.
 - [awesome-blood (devswha)](https://devswha.github.io/awesome-blood/) <a href="https://devswha.github.io/awesome-blood/"><img src="assets/globe.svg" width="16" height="16" alt="Website"></a> <a href="https://github.com/devswha/awesome-blood"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Star-ranked list of projects and learning resources, built with Blood.
+- [awesome-blood](https://github.com/iambsp/awesome-blood) <a href="https://github.com/iambsp/awesome-blood"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Another list of projects built with Blood, each entry checked against its own repository.
 
 ## Contributing
 
