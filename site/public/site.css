@@ -111,7 +111,7 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
 .pulse { position: relative; view-transition-name: pulse; }
 .trace-strip { animation: draw 900ms cubic-bezier(0.4, 0, 0.2, 1) both; }
 @keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-.dot-slot { position: absolute; right: 0; width: 6px; height: 6px; margin-top: -3px; animation: appear 1ms 900ms both; }
+.dot-slot { position: absolute; right: 1px; width: 6px; height: 6px; margin-top: -3px; animation: appear 1ms 900ms both; }
 @keyframes appear { from { visibility: hidden; } to { visibility: visible; } }
 .dot { display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--arterial); }
 .beat-a { animation: beat-a 1.2s ease-in-out infinite; }
