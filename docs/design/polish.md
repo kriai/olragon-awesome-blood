@@ -37,6 +37,26 @@ The page is a working diagram, not an essay. One column, left aligned, max 68ch 
   IP, provider, hypervisor or internal system name.
 - Linked from the home strip ("How this site works") and the footer.
 
+### The screenshot engine (copy for /how, "The pieces"; Tim 2026-12-30: "funny reframe ... we are in losing combat mode with blood's browser with our own v8+zig")
+
+Term: **Screenshots**
+
+Body:
+Once a day, a small job visits every project's website and its post on X and takes a picture. It does that with our own
+headless browser engine, written in Zig on V8. We are currently losing a fight with [Blood Browser](https://bloodbrowser.context.dev),
+a whole browser written in Blood, and we would like to be honest about the score:
+
+| Round | Blood Browser | Ours |
+|---|---:|---:|
+| Start the program | 22 ms | 81 ms |
+| First tab ready | 1 ms | 42 ms |
+| Web platform test files passed | 1,026 | 712 |
+| Program size | 27 MB | about 70 MB |
+| Memory on a busy shop page | 315 MB | 78 MB |
+
+Measured 28 Dec 2026, both engines on the same machine, the same pages. We win the memory round and we tell ourselves that
+memory is the round that counts. Blood Browser has not been told this. Rematch pending.
+
 ## 2. Polish: one moment, many small finishes
 **The moment** (home, on first load only, once per session via sessionStorage-free CSS: `@starting-style` + a 900 ms
 stroke-dashoffset draw): the ECG line draws itself from left to right; when it reaches the right edge a 6px arterial
