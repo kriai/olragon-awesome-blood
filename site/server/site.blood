@@ -8,23 +8,23 @@ pub const CONTRIBUTING_URL: str = "https://github.com/olragon/awesome-blood/blob
 pub struct Settings {
     /// Folder with the built files served under `/assets/{version}/`.
     pub assets_dir: str
+    pub media_dir: str
     /// Content hash of those files, so they can be cached forever.
     pub version: str
-    pub list_html: str
     pub entry_count: u64
 }
 
 pub shareable service Site {
     fn assets_dir() -> str
+    fn media_dir() -> str
     fn version() -> str
-    fn list_html() -> str
     fn entry_count() -> u64
 }
 
 pub layer Site.Fixed(settings: Settings): Site {
     fn assets_dir() -> str { settings.assets_dir.clone() }
+    fn media_dir() -> str { settings.media_dir.clone() }
     fn version() -> str { settings.version.clone() }
-    fn list_html() -> str { settings.list_html.clone() }
     fn entry_count() -> u64 { settings.entry_count }
 }
 

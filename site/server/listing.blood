@@ -1,0 +1,50 @@
+/// The rendered list. The media job replaces its manifest once a day, so the list is drawn again
+/// when that file changes.
+namespace awesome_blood.server
+
+pub shareable service Listing {
+    fn html() -> str
+    /// Draws the list again when the manifest has changed.
+    fn refresh()
+}
+
+struct Drawn {
+    changed_ns: i64 = -1i64
+    html: str = ""
+}
+
+priv fn manifest_changed(dir: str) -> i64 needs { std.sys.Fs } {
+    let found: Result<std.sys.Stat, std.sys.IoError> = try { std.sys.Fs.stat("${dir}/${manifest.FILE}")? }
+    if found is .Ok(stat) { stat.modified.ns } else { 0i64 }
+}
+
+/// No media yet, or a manifest that cannot be read, is the list without pictures.
+priv fn load_media(dir: str) -> manifest.Manifest needs { std.sys.Fs } {
+    try { manifest.parse(std.sys.Fs.read_text("${dir}/${manifest.FILE}")?)? } catch {
+        std.sys.IoError { .. } => manifest.Manifest {},
+        std.Malformed { .. } => manifest.Manifest {},
+        std.json.Bad { .. } => manifest.Manifest {},
+    }
+}
+
+pub layer Listing.Cached(
+    move list: catalog.Catalog,
+    move icons: Icons,
+    move media_dir: str,
+    move drawn: std.sync.Mutex<Drawn>,
+): Listing needs { std.sys.Fs } {
+    fn html() -> str {
+        drawn.with { mut d => d.html.clone() }
+    }
+
+    fn refresh() {
+        let changed = manifest_changed(media_dir)
+        let known = drawn.with { mut d => d.changed_ns }
+        if known == changed { return }
+        let markup = render_list(list, icons, load_media(media_dir))
+        drawn.with { mut d =>
+            d.changed_ns = changed
+            d.html = markup.clone()
+        }
+    }
+}

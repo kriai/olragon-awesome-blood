@@ -1,6 +1,7 @@
 #!/bin/sh
 # Starts the built server on fixtures and checks what it answers. Run scripts/build.sh first.
 #   scripts/check-local.sh [port]          start, check, stop
+#   MEDIA_DIR=<folder> ...                 pictures to serve (default: .media-local, if the job ran)
 #   BASE=http://host:port scripts/check-local.sh   check a server that already runs
 set -eu
 cd "$(dirname "$0")/.."
@@ -19,7 +20,7 @@ if [ -z "${BASE:-}" ]; then
     echo "port $PORT is already in use" >&2
     exit 1
   fi
-  ./dist/server --root .. --host 127.0.0.1 --port "$PORT" --vitals fixture --visitors fixture 2>"$TMP/server.log" &
+  ./dist/server --root .. --host 127.0.0.1 --port "$PORT" --vitals fixture --visitors fixture --media-dir "${MEDIA_DIR:-$PWD/.media-local}" 2>"$TMP/server.log" &
   PID=$!
   i=0
   until curl -sf -o /dev/null "$BASE/healthz"; do
@@ -80,3 +81,16 @@ for asset in $(grep -o '/assets/[^"]*' "$TMP/vitals.html" | sort -u); do
   echo "$head" | grep -qi 'immutable' || fail "$asset is not immutable"
 done
 echo "ok healthz, robots, sitemap, 404, assets"
+
+for bad in /media/x/manifest.json /media/..%2f..%2fdata/entries.json /media/a/b.svg; do
+  case "$(curl -s --path-as-is -o /dev/null -w '%{http_code}' "$BASE$bad")" in 400|404) ;; *) fail "$bad is served" ;; esac
+done
+thumb=$(grep -o '/media/[^"]*thumb[^"]*' "$TMP/home.html" | head -1 || true)
+if [ -n "$thumb" ]; then
+  head=$(curl -s -D - -o /dev/null "$BASE$thumb")
+  echo "$head" | grep -qi '^content-type: image/' || fail "$thumb has no image type"
+  echo "$head" | grep -qi 'immutable' || fail "$thumb is not immutable"
+  echo "ok media: $(grep -o 'class="media-line"' "$TMP/home.html" | wc -l | tr -d ' ') rows with a viewer, unsafe names refused"
+else
+  echo "ok media: none in this folder, unsafe names refused"
+fi

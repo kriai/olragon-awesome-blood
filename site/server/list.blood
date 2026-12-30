@@ -1,10 +1,11 @@
-/// The list itself. It does not change while the server runs, so it is rendered once.
+/// The list itself: one row per project, with its pictures and videos when the media job has them.
 namespace awesome_blood.server
 
 /// The icons of `assets/`, inlined and drawn in the text colour.
 pub struct Icons {
     pub globe: str
     pub github: str
+    pub x: str
 }
 
 /// Makes a 16 px GitHub-style SVG take the text colour and stay silent for screen readers.
@@ -35,19 +36,41 @@ priv fn code_span(text: str, mut v: web.View<web.Empty>) {
     v.code { v => v.text(text) }
 }
 
-priv fn entry_item(e: catalog.Entry, icons: Icons, mut v: web.View<web.Empty>) {
+priv fn media_of(m: manifest.Manifest, e: catalog.Entry) -> manifest.Media {
+    let key = manifest.key_of(e.repo, e.path)
+    if manifest.find(m, key) is .Some(i) { return m.entries[i].clone() }
+    manifest.Media { key: key.clone() }
+}
+
+priv fn entry_item(e: catalog.Entry, icons: Icons, media: manifest.Media, mut v: web.View<web.Empty>) {
     let name = catalog.entry_name(e)
-    let repo = catalog.github_url(e)
+    let slug = manifest.slug(media.key)
+    let slides = slides_of(media)
     v.li(class: "entry") { v =>
-        v.p(class: "entry-head") { v =>
-            name_link(catalog.home_url(e), name, mut v)
-            if !e.site.is_empty() {
-                icon_link(e.site, "${name} website", icons.globe, mut v)
+        v.attr("id", "e-${slug}")
+        thumb(media, slides, name, slug, mut v)
+        v.div(class: "entry-body") { v =>
+            entry_head(e, icons, name, mut v)
+            v.p(class: "entry-desc") { v => prose(e.desc, mut v) }
+            v.p(class: "entry-owner") { v =>
+                v.text(catalog.repo_owner(e))
+                if !slides.is_empty() { media_link(media, slug, mut v) }
             }
-            icon_link(repo, "${name} on GitHub", icons.github, mut v)
         }
-        v.p(class: "entry-desc") { v => prose(e.desc, mut v) }
-        v.p(class: "entry-owner") { v => v.text(catalog.repo_owner(e)) }
+        if !slides.is_empty() { viewer(e, slides, name, slug, mut v) }
+    }
+}
+
+priv fn entry_head(e: catalog.Entry, icons: Icons, name: str, mut v: web.View<web.Empty>) {
+    v.p(class: "entry-head") { v =>
+        name_link(catalog.home_url(e), name, mut v)
+        if !e.site.is_empty() {
+            icon_link(e.site, "${name} website", icons.globe, mut v)
+        }
+        icon_link(catalog.github_url(e), "${name} on GitHub", icons.github, mut v)
+        if !e.x.is_empty() {
+            icon_link(e.x, "Post about ${name} on X", icons.x, mut v)
+        }
     }
 }
 
@@ -64,7 +87,7 @@ priv fn rail_item(href: str, title: str, count: str, mut v: web.View<web.Empty>)
     }
 }
 
-priv fn section_block(s: catalog.Section, c: catalog.Catalog, icons: Icons, mut v: web.View<web.Empty>) {
+priv fn section_block(s: catalog.Section, c: catalog.Catalog, icons: Icons, m: manifest.Manifest, mut v: web.View<web.Empty>) {
     v.section(id: s.id) { v =>
         v.h2 { v => v.text(s.title) }
         if !s.intro.is_empty() {
@@ -72,7 +95,7 @@ priv fn section_block(s: catalog.Section, c: catalog.Catalog, icons: Icons, mut 
         }
         v.ul(class: "entries") { v =>
             for i in 0..c.entries.len() {
-                if c.entries[i].section == s.id { entry_item(c.entries[i], icons, mut v) }
+                if c.entries[i].section == s.id { entry_item(c.entries[i], icons, media_of(m, c.entries[i]), mut v) }
             }
         }
     }
@@ -91,11 +114,11 @@ priv fn rail(c: catalog.Catalog, mut v: web.View<web.Empty>) {
     }
 }
 
-priv fn sections(c: catalog.Catalog, icons: Icons, mut v: web.View<web.Empty>) {
+priv fn sections(c: catalog.Catalog, icons: Icons, m: manifest.Manifest, mut v: web.View<web.Empty>) {
     v.div(class: "sections") { v =>
         for i in 0..c.sections.len() {
             if catalog.section_count(c, c.sections[i].id) > 0u64 {
-                section_block(c.sections[i], c, icons, mut v)
+                section_block(c.sections[i], c, icons, m, mut v)
             }
         }
     }
@@ -113,12 +136,12 @@ priv fn rail_marks(c: catalog.Catalog) -> str {
 }
 
 /// The rail and every section, as one HTML fragment.
-pub fn render_list(c: catalog.Catalog, icons: Icons) -> str {
+pub fn render_list(c: catalog.Catalog, icons: Icons, m: manifest.Manifest) -> str {
     web.render_html { v =>
         v.html(web.Html.trusted("<style>${rail_marks(c)}</style>"))
         v.div(class: "layout") { v =>
             rail(c, mut v)
-            sections(c, icons, mut v)
+            sections(c, icons, m, mut v)
         }
     }
 }

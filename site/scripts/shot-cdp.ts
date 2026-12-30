@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Screenshots in a throwaway headless Chrome, for what WebView cannot do: force reduced motion,
 // click first, then shoot.
-//   bun site/scripts/shot-cdp.ts <url> <out.png> [--w 1440] [--h 900] [--reduced] [--click css] [--scroll css] [--wait ms] [--eval js]
+//   bun site/scripts/shot-cdp.ts <url> <out.png> [--w 1440] [--h 900] [--reduced] [--touch] [--click css] [--scroll css] [--wait ms] [--eval js]
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 
@@ -41,7 +41,8 @@ try {
     });
   const run = async (expression: string) => (await call("Runtime.evaluate", { expression, returnByValue: true })).result.value;
 
-  await call("Emulation.setDeviceMetricsOverride", { width: Number(opt("w", "1440")), height: Number(opt("h", "900")), deviceScaleFactor: 1, mobile: false });
+  await call("Emulation.setDeviceMetricsOverride", { width: Number(opt("w", "1440")), height: Number(opt("h", "900")), deviceScaleFactor: 1, mobile: args.includes("--touch") });
+  if (args.includes("--touch")) await call("Emulation.setTouchEmulationEnabled", { enabled: true });
   if (args.includes("--reduced")) await call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await call("Page.navigate", { url });
   await Bun.sleep(Number(opt("wait", "2500")));

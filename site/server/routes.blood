@@ -11,9 +11,10 @@ priv const R_SITEMAP: u32 = 106u32
 priv const R_ASSET: u32 = 107u32
 priv const R_FAVICON: u32 = 108u32
 priv const R_HOW: u32 = 109u32
+priv const R_MEDIA: u32 = 110u32
 
 /// Scripts: this site, the WebAssembly islands and the two analytics services.
-priv const CSP: str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.googletagmanager.com https://analytics.vapp.vn; connect-src 'self' https://analytics.vapp.vn https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.vappcdn.com; font-src 'self' https://fonts.vappcdn.com https://*.vappcdn.com; img-src 'self' data: https:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+priv const CSP: str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.googletagmanager.com https://analytics.vapp.vn; connect-src 'self' https://analytics.vapp.vn https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.vappcdn.com; font-src 'self' https://fonts.vappcdn.com https://*.vappcdn.com; img-src 'self' data: https:; media-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 priv fn html(req: http.Request, status: u16, move markup: str) -> http.Response {
     web.http.html_response(status, move markup, .Island, web.http.accepts_gzip(req))
@@ -53,8 +54,32 @@ priv fn asset(req: http.Request) -> http.Response needs { Site, std.sys.Fs } {
     web.http.serve_file_req(req, "${Site.assets_dir()}/${name}", false)
 }
 
+/// A video is at most 20 MB.
+priv const MEDIA_MAX_BYTES: u64 = 22020096u64
+
+/// `/media/{dir}/{name}`: plain names and known types only. A name carries a hash of its content,
+/// so it can be cached forever. Ranges are answered, which video players ask for.
+priv fn media_file(req: http.Request) -> http.Response needs { Site, std.sys.Fs } {
+    let dir = req.param(0u64) ?? ""
+    let name = req.param(1u64) ?? ""
+    if !manifest.safe_name(dir) || !manifest.safe_name(name) { return not_found(req) }
+    let .Some(kind) = manifest.content_type(name) else { return not_found(req) }
+    let reply = http.serve_file(
+        std.path.OsPath.from_str(Site.media_dir()),
+        "/${dir}/${name}",
+        req,
+        http.FileOptions {
+            index: .None,
+            cache_control: .Some("public, max-age=31536000, immutable"),
+            max_buffered_bytes: MEDIA_MAX_BYTES,
+        },
+    )
+    if reply.status == 404u16 { return not_found(req) }
+    reply.with_content_type(kind)
+}
+
 pub layer Routes: http.Exchange needs {
-    Site, History, Figures, visitors.Visitors, http.SseHub, std.sys.Fs
+    Site, History, Figures, Listing, visitors.Visitors, http.SseHub, std.sys.Fs
 } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(.Get, "/", R_HOME)?
@@ -67,6 +92,7 @@ pub layer Routes: http.Exchange needs {
         b.add(.Get, "/sitemap.xml", R_SITEMAP)?
         b.add(.Get, "/favicon.ico", R_FAVICON)?
         b.add(.Get, "/assets/{version}/{name}", R_ASSET)?
+        b.add(.Get, "/media/{dir}/{name}", R_MEDIA)?
     }
 
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
@@ -93,6 +119,7 @@ pub layer Routes: http.Exchange needs {
         if id == R_ROBOTS { return .Reply(plain(robots(), "text/plain; charset=utf-8", "public, max-age=3600")) }
         if id == R_SITEMAP { return .Reply(plain(sitemap(), "application/xml; charset=utf-8", "public, max-age=3600")) }
         if id == R_FAVICON { return .Reply(http.Response.no_content()) }
+        if id == R_MEDIA { return .Reply(media_file(req)) }
         if id == R_ASSET { return .Reply(asset(req)) }
         .Reply(not_found(req))
     }
