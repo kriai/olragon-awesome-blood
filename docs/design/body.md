@@ -91,6 +91,17 @@ Model space is BodyParts3D's own, as `scene` defines it. Run:
   Exact hidden surfaces need a depth op upstream in blood-web, or a CPU sort per view: an (agy) follow-up.
 - **Check it in a browser:** `bun site/scripts/render-shots.ts` (all four back ends on the fixtures).
 
+## Editor as built (unit E)
+- Members `editor` (settings, server frame, island) and `editor-wasm` (`body.wasm`, apart from the home page's module).
+  `"body": true` in site.json turns `/body/editor` and `/body` on; models and runners are versioned `/assets/`.
+- `scene.View` gained `focus`/`fx,fy,fz` (turn about the heart) and `beat` (the heart layer's size, all four back ends).
+- WebGL is the picked back end at load (it shows the heart through the ribs); the flow lines start off.
+- `body-page.js` is the one hand-written script: frame time (an island has no clock) and the canvas fallback
+  when there is no WebGL 2.
+- Open: the runtime fetches with `cache: "no-store"`, so the model is downloaded on each visit (1.2 MB brotli for
+  WebGL); SVG and Canvas paint the ribs over the heart.
+- Check: `sh site/scripts/check-local.sh`, then `bun site/scripts/body-check.ts <url>` against a running server.
+
 ## Order
 M, R and D run in parallel now. E starts when R's contract and SVG back end are on its branch. Merge order R, D, E, M.
 Performance or architecture trouble in R (frame time, WebGL path) is an (agy) follow-up, not a blocker for the editor.
