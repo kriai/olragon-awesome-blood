@@ -101,6 +101,7 @@
       "section": "language",
       "repo": "anomalyco/blood",
       "site": "https://blood-lang.org",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "A stupidly fast language for building anything. Compiles to native code and WebAssembly; ownership checked at compile time with no GC and no lifetime parameters; functions list the services they use, so tests can swap them; property tests, model checking and structured concurrency built in. Early pre-alpha."
     },
     {
@@ -108,6 +109,7 @@
       "repo": "anomalyco/blood",
       "path": "docs/guide",
       "name": "Guide",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "The language guide, also in the terminal as `blood guide`."
     },
     {
@@ -115,6 +117,7 @@
       "repo": "anomalyco/blood",
       "path": "examples",
       "name": "Examples",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Starter programs from hello world to a CLI, plus C interop, EasyRacer and a streaming LLM gateway."
     },
     {
@@ -122,6 +125,7 @@
       "repo": "anomalyco/blood",
       "path": "skills/blood",
       "name": "Agent skill",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "The skill a coding agent reads to set up and write Blood."
     },
     {
@@ -139,6 +143,7 @@
       "repo": "anomalyco/blood",
       "path": "editors/textmate",
       "name": "VS Code",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Syntax highlighting and bracket and comment rules."
     },
     {
@@ -146,6 +151,7 @@
       "repo": "anomalyco/blood",
       "path": "editors/nvim",
       "name": "Neovim",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Filetype, indent and comment settings, Tree-sitter highlighting and the `blood lsp` language server."
     },
     {
@@ -153,6 +159,7 @@
       "repo": "anomalyco/blood",
       "path": "editors/zed",
       "name": "Zed",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Zed extension."
     },
     {
@@ -160,6 +167,7 @@
       "repo": "anomalyco/blood",
       "path": "editors/sublime",
       "name": "Sublime Text",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Syntax highlighting."
     },
     {
@@ -167,6 +175,7 @@
       "repo": "anomalyco/blood",
       "path": "pkg/ui",
       "name": "ui",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Native windows drawn on the GPU, with controls, layout, text and animation; `ui.web` for the browser."
     },
     {
@@ -174,6 +183,7 @@
       "repo": "anomalyco/blood",
       "path": "pkg/sql",
       "name": "sql",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Maps query results to structs, over `bsqlite` (SQLite written in Blood) or the PostgreSQL client `pg`."
     },
     {
@@ -181,6 +191,7 @@
       "repo": "anomalyco/blood",
       "path": "pkg/http",
       "name": "http",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "HTTP client and server with WebSockets. Its TLS is unaudited pre-alpha."
     },
     {
@@ -188,6 +199,7 @@
       "repo": "anomalyco/blood",
       "path": "pkg/mcp",
       "name": "mcp",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Model Context Protocol server core over `jsonrpc`, with a stdio transport."
     },
     {
@@ -195,6 +207,7 @@
       "repo": "anomalyco/blood",
       "path": "pkg/verify",
       "name": "verify",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Model checking: test a condition in every reachable state of a finite model."
     },
     {
@@ -202,6 +215,7 @@
       "repo": "anomalyco/blood",
       "path": "pkg/tui",
       "name": "tui",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Terminal UI toolkit on `terminal`, with no C sources."
     },
     {
@@ -209,6 +223,7 @@
       "repo": "anomalyco/blood",
       "path": "apps/bgrep",
       "name": "bgrep",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Search files with ripgrep's flags and output, `.gitignore` aware."
     },
     {
@@ -216,6 +231,7 @@
       "repo": "anomalyco/blood",
       "path": "apps/bfd",
       "name": "bfd",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "A fast, `fd`-compatible file finder."
     },
     {
@@ -223,6 +239,7 @@
       "repo": "anomalyco/blood",
       "path": "apps/bjq",
       "name": "bjq",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Run jq filters over JSON."
     },
     {
@@ -230,6 +247,7 @@
       "repo": "anomalyco/blood",
       "path": "apps/bbat",
       "name": "bbat",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "`cat` with syntax highlighting for 24 languages, git marks and a pager, behind `bat`'s command line."
     },
     {
@@ -237,6 +255,7 @@
       "repo": "anomalyco/blood",
       "path": "apps/bdu",
       "name": "bdu",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Interactive and scriptable disk usage analyzer."
     },
     {
@@ -244,6 +263,7 @@
       "repo": "anomalyco/blood",
       "path": "apps/bterm",
       "name": "bterm",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "A terminal emulator in native `ui` windows."
     },
     {
@@ -251,6 +271,7 @@
       "repo": "anomalyco/blood",
       "path": "apps/blood-tools",
       "name": "blood-tools",
+      "x": "https://x.com/samsom32450/status/2132318786804211786",
       "desc": "Installs shims or aliases so `rg`, `fd`, `du`, `jq` and `awk` run the Blood versions."
     },
     {
@@ -287,6 +308,7 @@
     {
       "section": "apps",
       "repo": "anomalyco/bloodshot",
+      "x": "https://x.com/aitoolboxnews/status/2136909963653959873",
       "desc": "A code-first film studio."
     },
     {
@@ -297,6 +319,7 @@
     {
       "section": "bench",
       "repo": "anomalyco/blood-benchmarks",
+      "x": "https://x.com/DailyXplorer/status/2136386912713683446",
       "desc": "Reproducible, zero-unsafe benchmarks against Rust, C, C++, Go and Zig."
     },
     {
@@ -309,6 +332,7 @@
       "section": "bench",
       "repo": "MartinMikusat/2026-12-28-blood-vs-odin",
       "name": "blood-vs-odin",
+      "x": "https://x.com/sigmadeltacto/status/2137822607034695964",
       "desc": "Reproducible Blood vs Odin slicing-engine benchmark."
     },
     {
@@ -316,6 +340,7 @@
       "repo": "context-dot-dev/blood-browser",
       "name": "Blood Browser",
       "site": "https://bloodbrowser.context.dev",
+      "x": "https://x.com/aitoolboxnews/status/2136909963653959873",
       "desc": "A whole headless browser in one 26 MB file, for scraping and automation: HTML, text, screenshots, crawling, MCP, and your Playwright, Puppeteer or Selenium scripts. No Chromium inside. Linux, macOS, Windows, or `npx`."
     },
     {
@@ -330,36 +355,42 @@
       "repo": "simonepelosi/pulse",
       "name": "pulse",
       "site": "https://simonepelosi.github.io/pulse/",
+      "x": "https://x.com/pelpsium/status/2138008761340203143",
       "desc": "A minimal, low-overhead HTTP web framework, with opt-in OpenAPI 3.1 and Swagger UI."
     },
     {
       "section": "c-libs",
       "repo": "zomlit/plasma-ui",
       "name": "plasma-ui",
+      "x": "https://x.com/DreadedZombieTV/status/2137950380881572332",
       "desc": "Desktop component library on `ui` and `ui.kit`."
     },
     {
       "section": "c-libs",
       "repo": "mr-karan/blood-raft",
       "name": "blood-raft",
+      "x": "https://x.com/mrkaran_/status/2137855457561907461",
       "desc": "Experimental sans-I/O Raft consensus library, wire-compatible with hashicorp/raft v3, verified with `verify`."
     },
     {
       "section": "c-libs",
       "repo": "NavidGhoreyshi/Fanglet",
       "name": "Fanglet",
+      "x": "https://x.com/DivaN_Sensei/status/2137812035694191101",
       "desc": "Write Chromium MV3 popup extensions in Blood, compiled to WASM."
     },
     {
       "section": "c-libs",
       "repo": "blackgirlbytes/blood-lang-deepgram",
       "name": "blood-lang-deepgram",
+      "x": "https://x.com/blackgirlbytes/status/2136355515097571336",
       "desc": "Unofficial Deepgram SDK."
     },
     {
       "section": "c-libs",
       "repo": "Oighty/blevm",
       "name": "blevm",
+      "x": "https://x.com/jordanhall/status/2136881139319185754",
       "desc": "Ethereum Virtual Machine, after alloy-rs/evm2."
     },
     {
@@ -373,6 +404,7 @@
       "repo": "arxhr007/blood-bank",
       "name": "blood-bank",
       "site": "https://arxhr007.github.io/blood-bank/",
+      "x": "https://x.com/arxhr007/status/2138023028688822753",
       "desc": "500+ command-line tools (ls, head, awk...) rewritten in Blood, for Linux and Windows."
     },
     {
@@ -380,18 +412,21 @@
       "repo": "kumarrishav/bnpm",
       "name": "bnpm",
       "site": "https://kumarrishav.github.io/bnpm/",
+      "x": "https://x.com/rishav006/status/2137623531668291817",
       "desc": "Node.js package manager: global virtual store, pnpm-style isolation, compatible with npm, pnpm and Bun."
     },
     {
       "section": "c-dev",
       "repo": "rgodha24/baws",
       "name": "baws",
+      "x": "https://x.com/rohandevs/status/2137974649137045724",
       "desc": "The AWS CLI v2 as one native binary."
     },
     {
       "section": "c-dev",
       "repo": "tobi/try-blood",
       "name": "try-blood",
+      "x": "https://x.com/tobi/status/2138100870331912233",
       "desc": "Inline fuzzy picker for throwaway workspaces, with native and Cosmopolitan builds."
     },
     {
@@ -399,60 +434,70 @@
       "repo": "Zozi96/spoor",
       "name": "spoor",
       "site": "https://getspoor.dev",
+      "x": "https://x.com/ZoziFer/status/2138074724672708822",
       "desc": "Indexed code search for AI agents: mmap trigram index, daemon, token-budgeted output, MCP server."
     },
     {
       "section": "c-dev",
       "repo": "jackrdye/blood-mutants",
       "name": "blood-mutants",
+      "x": "https://x.com/Jackrdye/status/2138105850837553358",
       "desc": "Parallel mutation testing for Blood code."
     },
     {
       "section": "c-dev",
       "repo": "nezirz/bloc",
       "name": "bloc",
+      "x": "https://x.com/neza_zeza/status/2137919070452212077",
       "desc": "Counts lines of code, with cloc comparisons and benchmark data."
     },
     {
       "section": "c-dev",
       "repo": "jasonulbright/wmic-blood",
       "name": "wmic-blood",
+      "x": "https://x.com/UlbrightJ/status/2138091701340389523",
       "desc": "Research port of WMIC."
     },
     {
       "section": "c-dev",
       "repo": "TheLinuxITGuy/Toolbox",
       "name": "Toolbox",
+      "x": "https://x.com/TheLinuxITGuy/status/2138113414249447913",
       "desc": "Linux desktop app to install and remove apps, change the mouse cursor and run admin tasks with one click."
     },
     {
       "section": "c-dev",
       "repo": "chrisedington/dsh-mirror-blood",
       "name": "dsh-mirror-blood",
+      "x": "https://x.com/chrishorris/status/2138027318472069517",
       "desc": "Watch DeepSeek Harness sessions work, and join in, from your terminal."
     },
     {
       "section": "c-dev",
       "repo": "Maty910/hemogram",
       "name": "hemogram",
+      "x": "https://x.com/_dragonmate/status/2138029714576998806",
       "desc": "Read-only context lens over OpenCode, Engram and an Obsidian vault."
     },
     {
       "section": "c-data",
       "repo": "0xkernveil/BloodDB",
       "name": "BloodDB",
+      "x": "https://x.com/Ldataengineer/status/2137099918065992186",
       "desc": "Git for local data and agent memory: a single-file versioned database with branches, 3-way merge, SIMD vector search and WASM."
     },
     {
       "section": "c-data",
       "repo": "ryogrid/SimpleDB_Blood",
       "name": "SimpleDB_Blood",
+      "x": "https://x.com/ryo_grid/status/2137755075531665531",
       "desc": "A port of SimpleDB 3.4, the teaching RDBMS from Database Design and Implementation, from Java."
     },
     {
       "section": "c-data",
       "repo": "mtoranzo/blood-multisql",
       "name": "blood-multisql",
+      "x": "https://x.com/mdtoranzo/status/2138029767882674227",
       "desc": "Windows app that runs SQL scripts on many SQL Server and PostgreSQL databases at once, validating first."
     },
     {
@@ -466,24 +511,28 @@
       "section": "c-ai",
       "repo": "GatienBoquet/vein",
       "name": "vein",
+      "x": "https://x.com/gatien7/status/2138083232126255133",
       "desc": "A small coding agent for the terminal, one 8 MB program."
     },
     {
       "section": "c-ai",
       "repo": "nanocodexyz/nanocode-blood",
       "name": "nanocode-blood",
+      "x": "https://x.com/gakonst/status/2137691043588104242",
       "desc": "Durable agent runtime: zero-import WASM on Cloudflare Durable Objects, with a chat UI."
     },
     {
       "section": "c-ai",
       "repo": "forktheseguys/blood-stt",
       "name": "blood-stt",
+      "x": "https://x.com/bedleybuilds/status/2137967966503489815",
       "desc": "Five speech-to-text engines."
     },
     {
       "section": "c-ai",
       "repo": "kasperjunge/bloodgpt",
       "name": "bloodgpt",
+      "x": "https://x.com/JungeKasper/status/2137160447417549151",
       "desc": "The smallest complete GPT you can train in Blood."
     },
     {
@@ -521,18 +570,21 @@
       "section": "community",
       "repo": "gusquadri/bloodym",
       "name": "bloodym",
+      "x": "https://x.com/gusquadrix/status/2138033879139410107",
       "desc": "YouTube Music player for Mac and Linux with its own audio engine."
     },
     {
       "section": "community",
       "repo": "korefs/bloodrop",
       "name": "Bloodrop",
+      "x": "https://x.com/okorefs/status/2137808313769406500",
       "desc": "Share files from your PC to any browser, peer to peer over WebRTC, no account."
     },
     {
       "section": "community",
       "repo": "doganaydindev/bloodtls",
       "name": "bloodtls",
+      "x": "https://x.com/codewithdogan/status/2138059325624967208",
       "desc": "TLS and HTTP security posture scanner with a native UI."
     },
     {
@@ -540,18 +592,21 @@
       "repo": "threebdev/3Bloodicom",
       "name": "3Bloodicom",
       "site": "https://3bloodicom.threeb.dev",
+      "x": "https://x.com/threebdev/status/2137602154571673687",
       "desc": "DICOM library and viewer for X-ray, CT and MRI. Not for diagnosis."
     },
     {
       "section": "c-media",
       "repo": "alecharmon/smear",
       "name": "smear",
+      "x": "https://x.com/alecharmon/status/2138082357391638889",
       "desc": "Audio and video tools with an FFmpeg-compatible command line, for macOS and Linux."
     },
     {
       "section": "c-media",
       "repo": "maschad96/blood-studio",
       "name": "blood-studio",
+      "x": "https://x.com/mattloaded/status/2138043954977538406",
       "desc": "A macOS movie studio: turn an idea into a film, or remake a clip shot for shot."
     },
     {
@@ -559,36 +614,42 @@
       "repo": "jonathanperis/fletch",
       "name": "Fletch",
       "site": "https://jonathanperis.dev/fletch/",
+      "x": "https://x.com/jonathanperis/status/2136983783341719687",
       "desc": "2D and 3D game and graphics engine: zero-FFI core, 7 targets, hot loops proved."
     },
     {
       "section": "c-games",
       "repo": "96Ems/SANG",
       "name": "SANG",
+      "x": "https://x.com/96Em_s/status/2138079723653652508",
       "desc": "A 2.5D and 3D game engine library."
     },
     {
       "section": "c-games",
       "repo": "tuancookiez-hub/bone-engine",
       "name": "bone-engine",
+      "x": "https://x.com/TunaCookie_/status/2138075821764206997",
       "desc": "2D and 3D engine for phone games. Early preview."
     },
     {
       "section": "c-games",
       "repo": "orderandchaos-mkII/deluge-blood",
       "name": "deluge-blood",
+      "x": "https://x.com/__orderandchaos/status/2136284703263178781",
       "desc": "3D fluid simulation (PIC/FLIP/APIC) and a dielectric raytracer."
     },
     {
       "section": "c-games",
       "repo": "sacenox/droplets",
       "name": "droplets",
+      "x": "https://x.com/xonecas/status/2138063510093418783",
       "desc": "Browser puzzle game: guide blood droplets through a glass-cased plaster diorama."
     },
     {
       "section": "c-games",
       "repo": "johnnygreco/the-cavern",
       "name": "The Cavern of the Evil Wizard",
+      "x": "https://x.com/johnnygreco/status/2138019458220257775",
       "desc": "A text adventure, with its films made in bloodshot."
     },
     {
@@ -601,6 +662,7 @@
       "section": "lists",
       "repo": "hashgraph-online/awesome-blood",
       "name": "awesome-blood (Hashgraph Online)",
+      "x": "https://x.com/HashgraphOnline/status/2136191179356356902",
       "desc": "Packages, libraries, tools, apps and examples."
     },
     {
@@ -608,30 +670,35 @@
       "repo": "TechDev009/awesome-blood",
       "name": "awesome-blood (TechDev009)",
       "site": "https://techdev009.github.io/awesome-blood/",
+      "x": "https://x.com/AppWebDev0007/status/2136351769982836983",
       "desc": "An interactive directory of 1,300+ repositories built with Blood."
     },
     {
       "section": "lists",
       "repo": "build-on-blood/awesome-blood",
       "name": "awesome-blood (Build on Blood)",
+      "x": "https://x.com/zbits33/status/2137413527761744268",
       "desc": "Tools, libraries, benchmarks and learning resources."
     },
     {
       "section": "lists",
       "repo": "build-on-blood/blood-agents",
       "name": "blood-agents",
+      "x": "https://x.com/zbits33/status/2137413527761744268",
       "desc": "Agent runtimes, LLM engines and agent infrastructure built on Blood."
     },
     {
       "section": "lists",
       "repo": "build-on-blood/ecosystem-watch",
       "name": "ecosystem-watch",
+      "x": "https://x.com/zbits33/status/2137413527761744268",
       "desc": "A read-only record of projects built with Blood: verified builds, digests, open leads."
     },
     {
       "section": "lists",
       "repo": "build-on-blood/state-of-blood",
       "name": "State of Blood",
+      "x": "https://x.com/zbits33/status/2137413527761744268",
       "desc": "A weekly dispatch of new Blood builds."
     }
   ]
