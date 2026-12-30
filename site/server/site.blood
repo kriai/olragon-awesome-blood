@@ -8,12 +8,12 @@ pub const CONTRIBUTING_URL: str = "https://github.com/olragon/awesome-blood/blob
 pub struct Settings {
     /// Folder with the built files served under `/assets/{version}/`.
     pub assets_dir: str
+    pub media_dir: str
     /// Content hash of those files, so they can be cached forever.
     pub version: str
-    pub list_html: str
     pub entry_count: u64
-    /// Tasks and rising repositories, above the list.
-    pub top_html: str
+    /// data/tasks.json: the row above the list and `?task=`.
+    pub tasks: discover.Tasks
     /// The rows of /scan; empty without a scan.
     pub scan_html: str
     pub scanned: str
@@ -21,20 +21,20 @@ pub struct Settings {
 
 pub shareable service Site {
     fn assets_dir() -> str
+    fn media_dir() -> str
     fn version() -> str
-    fn list_html() -> str
     fn entry_count() -> u64
-    fn top_html() -> str
+    fn tasks() -> discover.Tasks
     fn scan_html() -> str
     fn scanned() -> str
 }
 
 pub layer Site.Fixed(settings: Settings): Site {
     fn assets_dir() -> str { settings.assets_dir.clone() }
+    fn media_dir() -> str { settings.media_dir.clone() }
     fn version() -> str { settings.version.clone() }
-    fn list_html() -> str { settings.list_html.clone() }
     fn entry_count() -> u64 { settings.entry_count }
-    fn top_html() -> str { settings.top_html.clone() }
+    fn tasks() -> discover.Tasks { settings.tasks.clone() }
     fn scan_html() -> str { settings.scan_html.clone() }
     fn scanned() -> str { settings.scanned.clone() }
 }

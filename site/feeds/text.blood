@@ -1,0 +1,87 @@
+/// Names, addresses and dates shared by the renderers.
+namespace feeds
+
+priv fn push_slug(mut out: std.bytes.Bytes, text: str) {
+    let raw = std.bytes.of_str(text)
+    for i in 0..raw.len() {
+        let b = raw[i]
+        if (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) {
+            out.push_byte(b)
+        } else if b >= 65u8 && b <= 90u8 {
+            out.push_byte(b + 32u8)
+        } else {
+            out.push_byte(45u8)
+        }
+    }
+}
+
+/// The id of an entry's row: "owner-repo", then the path for an entry inside a repository.
+pub fn slug(repo: str, path: str) -> str {
+    let out = std.bytes.Bytes.new()
+    push_slug(mut out, repo)
+    if !path.is_empty() {
+        out.push_byte(45u8)
+        push_slug(mut out, path)
+    }
+    // Only ASCII is pushed, so this cannot fail.
+    out.to_str() ?? ""
+}
+
+pub fn anchor(e: catalog.Entry) -> str { slug(e.repo, e.path) }
+
+priv fn listed(c: catalog.Catalog, id: str) -> Option<u64> {
+    for i in 0..c.entries.len() {
+        if anchor(c.entries[i]) == id { return .Some(i) }
+    }
+    .None
+}
+
+/// "30 December 2026"; the text itself when it is not a date.
+pub fn long_date(day: str) -> str {
+    let parsed: Result<std.time.Timestamp, std.Malformed> = try { std.time.parse_rfc3339("${day}T00:00:00Z")? }
+    if parsed is .Ok(t) { return std.time.format_civil(std.time.utc(t), "%e %B %Y").trim().clone() }
+    day.clone()
+}
+
+priv fn day_number(t: std.time.Timestamp) -> i64 {
+    std.time.days_from_civil(std.time.utc(t).date)
+}
+
+/// The line under the count, from `Signals.checked`. `.None` when the job never ran.
+pub fn checked_line(checked: str, now: std.time.Timestamp) -> Option<str> {
+    let parsed: Result<std.time.Timestamp, std.Malformed> = try { std.time.parse_rfc3339(checked)? }
+    let .Some(at) = parsed.ok() else { return .None }
+    let days = day_number(now) - day_number(at)
+    if days <= 0i64 {
+        return .Some("Checked today at ${std.time.format_civil(std.time.utc(at), "%H:%M")} UTC")
+    }
+    if days == 1i64 { return .Some("Checked 1 day ago") }
+    .Some("Checked ${days} days ago")
+}
+
+/// The entries on the list that GitHub now marks as archived, one for each repository.
+priv fn archived(src: Source) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let seen: Vec<str> = []
+    for i in 0..src.catalog.entries.len() {
+        if seen.contains(src.catalog.entries[i].repo.clone()) { continue }
+        for j in 0..src.signals.repos.len() {
+            if src.signals.repos[j].archived && src.signals.repos[j].repo == src.catalog.entries[i].repo {
+                out.push(i)
+                seen.push(src.catalog.entries[i].repo.clone())
+                break
+            }
+        }
+    }
+    out
+}
+
+/// The name and address of a history entry: its row on the list, or GitHub once it has left.
+priv fn target(src: Source, r: Ref, origin: str) -> (str, str) {
+    let id = slug(r.repo, r.path)
+    if listed(src.catalog, id) is .Some(i) {
+        return (catalog.entry_name(src.catalog.entries[i]), "${origin}/#${id}")
+    }
+    let gone = catalog.Entry { section: "", repo: r.repo.clone(), path: r.path.clone(), name: r.name.clone(), desc: "" }
+    (catalog.entry_name(gone), catalog.github_url(gone))
+}

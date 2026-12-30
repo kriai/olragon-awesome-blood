@@ -1,0 +1,19 @@
+namespace awesome_blood.media
+
+test "a command is encoded with its session and escaped strings" {
+    assert cdp_command(1u64, "Target.createTarget", "{\"url\":\"about:blank\"}", "") == r#"{"id":1,"method":"Target.createTarget","params":{"url":"about:blank"}}"#
+    assert cdp_command(2u64, "Page.enable", "{}", "S\"1") == r#"{"id":2,"method":"Page.enable","params":{},"sessionId":"S\"1"}"#
+}
+
+test "replies, errors and events are told apart" {
+    let reply = cdp_decode(r#"{"id":3,"result":{"targetId":"T1","result":{"type":"string","value":"hi"}}}"#)?
+    assert reply.id == 3u64
+    assert result_text(reply.result, "targetId") == "T1"
+    assert result_text(reply.result, "result") == "hi"
+    let failed = cdp_decode(r#"{"id":4,"error":{"code":-32000,"message":"no such target"}}"#)?
+    assert failed.error == "no such target"
+    let event = cdp_decode(r#"{"method":"Page.loadEventFired","params":{},"sessionId":"S1"}"#)?
+    assert event.id == 0u64
+    assert event.method == "Page.loadEventFired"
+    assert event.session == "S1"
+}

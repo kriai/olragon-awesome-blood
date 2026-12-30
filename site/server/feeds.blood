@@ -1,0 +1,75 @@
+/// /changes, /feed.xml, /index.json, /llms.txt and the "Checked" line. The files are read on each
+/// request, because the daily jobs rewrite them while the server runs.
+namespace awesome_blood.server
+
+pub const README_URL: str = "https://github.com/olragon/awesome-blood#readme"
+
+pub shareable service FeedData {
+    fn read() -> feeds.Source
+}
+
+/// Jobs on the server write to the writable `--data` folder, which wins. A release keeps the files it
+/// shipped with in `data/`; in a checkout the jobs write them to `site/data/`.
+priv fn data_text(data: str, root: str, name: str) -> Option<str> needs { std.sys.Fs } {
+    let paths: Vec<str> = []
+    if !data.is_empty() { paths.push("${data}/${name}") }
+    paths.push("${root}/data/${name}")
+    paths.push("${root}/site/data/${name}")
+    for i in 0..paths.len() {
+        try { return .Some(std.sys.Fs.read_text(paths[i])?) } catch {
+            std.sys.IoError { .. } | std.Malformed { .. } => continue,
+        }
+    }
+    .None
+}
+
+priv fn read_source(data: str, root: str) -> feeds.Source needs { std.sys.Fs } {
+    let entries = data_text(data, root, "entries.json") ?? ""
+    let parsed: Result<catalog.Catalog, std.json.Bad> = try { catalog.parse_catalog(entries)? }
+    let source = feeds.Source { catalog: parsed.ok().unwrap_or(catalog.Catalog { sections: [], entries: [] }) }
+    if data_text(data, root, "changes.json") is .Some(text) {
+        let changes: Result<Vec<feeds.Day>, std.json.Bad> = try { feeds.parse_changes(text)? }
+        if changes is .Ok(_) { source.changes = changes.ok().unwrap_or([]) }
+    }
+    if data_text(data, root, "signals.json") is .Some(text) {
+        let signals: Result<model.Signals, std.json.Bad> = try { std.json.decode<model.Signals>(text)? }
+        if signals is .Ok(found) { source.signals = found.clone() }
+    }
+    source
+}
+
+pub layer FeedData.Files(data: str, root: str): FeedData needs { std.sys.Fs } {
+    fn read() -> feeds.Source { read_source(data, root) }
+}
+
+/// Goes above the list, so under the count; nothing when the job never ran.
+priv fn checked_note(checked: str) -> str needs { std.sys.Clock } {
+    if feeds.checked_line(checked, std.sys.Clock.wall()) is .Some(line) {
+        return "<p class=\"checked\">${line}</p>"
+    }
+    ""
+}
+
+priv fn changes_body(body: str, mut v: web.View<web.Empty>) {
+    v.main_el(class: "changes") { v => v.html(web.Html.trusted(body)) }
+    footer(mut v)
+}
+
+pub fn changes_page() -> str needs { Site, FeedData } {
+    let body = feeds.changes_html(FeedData.read())
+    let meta = PageMeta {
+        title: "What changed: Awesome Blood",
+        description: "Projects added to and removed from the Awesome Blood list, newest first.",
+        path: "/changes",
+        island: false,
+    }
+    document(Site.version(), meta) { v => changes_body(body, mut v) }
+}
+
+priv fn anchor_link(e: catalog.Entry, mut v: web.View<web.Empty>) {
+    row_link("#${feeds.anchor(e)}", "Link to ${catalog.entry_name(e)}", mut v)
+}
+
+priv fn row_link(href: str, label: str, mut v: web.View<web.Empty>) {
+    v.link(href, class: "anchor", label: label) { v => v.text("#") }
+}

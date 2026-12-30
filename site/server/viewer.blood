@@ -1,0 +1,201 @@
+/// The thumbnail and the slide viewer of one row. All of it is plain HTML: the button opens the
+/// dialog (`command="show-modal"`, which brings the focus trap and Esc), radio buttons pick the slide
+/// (arrow keys), and on a touch screen the slides are a strip to swipe.
+namespace awesome_blood.server
+
+pub struct Frame {
+    pub file: str
+    pub caption: str
+    pub w: u64 = 0u64
+    pub h: u64 = 0u64
+    pub is_video: bool = false
+    pub poster: str = ""
+}
+
+priv fn url(file: str) -> str { "/media/${file}" }
+
+priv fn month_name(m: str) -> str {
+    let names: Vec<str> = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    let n = std.num.parse_u64(m) ?? 0u64
+    if n == 0u64 || n > 12u64 { return "" }
+    names[n - 1u64].clone()
+}
+
+/// `2026-12-30` -> `30 Dec`.
+pub fn short_date(day: str) -> str {
+    let parts = day.split("-")
+    if parts.len() != 3u64 { return day.clone() }
+    let d = std.num.parse_u64(parts[2u64]) ?? 0u64
+    "${d} ${month_name(parts[1u64])}"
+}
+
+/// The video first, then the README's pictures, then the screenshots.
+pub fn slides_of(m: manifest.Media) -> Vec<Frame> {
+    let out: Vec<Frame> = []
+    if m.video is .Some(video) {
+        out.push(Frame { file: video.file.clone(), caption: "Video from the README", is_video: true, poster: video.poster.clone() })
+    }
+    for i in 0..m.slides.len() {
+        let s = m.slides[i].clone()
+        let caption = if s.alt.is_empty() { "From the README" } else { s.alt.clone() }
+        out.push(Frame { file: s.file.clone(), caption, w: s.w, h: s.h })
+    }
+    if m.shot_site is .Some(shot) {
+        out.push(Frame { file: shot.file.clone(), caption: "Website, ${short_date(shot.taken)}", w: 1280u64, h: 800u64 })
+    }
+    if m.shot_x is .Some(shot) {
+        out.push(Frame { file: shot.file.clone(), caption: "Post on X, ${short_date(shot.taken)}" })
+    }
+    out
+}
+
+priv fn first_letter(name: str) -> str {
+    if name.is_empty() || name.byte(0u64) >= 128u8 { return "?" }
+    std.text.upper(name[0u64..1u64])
+}
+
+/// A fixed box, so nothing moves when the picture arrives.
+priv fn thumb(m: manifest.Media, slides: [Frame], name: str, slug: str, mut v: web.View<web.Empty>) {
+    if slides.is_empty() || m.thumb.is_empty() {
+        v.span(class: "thumb letter") { v =>
+            v.attr("aria-hidden", "true")
+            v.text(first_letter(name))
+        }
+        return
+    }
+    v.el("button", class: "thumb") { v =>
+        v.attr("type", "button")
+        v.attr("command", "show-modal")
+        v.attr("commandfor", "v-${slug}")
+        v.attr("aria-label", "Pictures of ${name}")
+        v.el("img") { v =>
+            v.attr("src", url(m.thumb))
+            v.attr("width", "96")
+            v.attr("height", "60")
+            v.attr("loading", "lazy")
+            v.attr("decoding", "async")
+            v.attr("alt", "")
+        }
+    }
+}
+
+/// What the viewer holds, in plain words; also the way in without the button.
+priv fn media_link(m: manifest.Media, slug: str, mut v: web.View<web.Empty>) {
+    let words: Vec<str> = []
+    let pictures = m.slides.len()
+    if pictures == 1u64 { words.push("1 image") }
+    if pictures > 1u64 { words.push("${pictures} images") }
+    if m.video is .Some(_) { words.push("video") }
+    if m.shot_site is .Some(_) { words.push("site shot") }
+    if m.shot_x is .Some(_) { words.push("post shot") }
+    v.link("#v-${slug}", class: "media-line") { v =>
+        for i in 0..words.len() { word(words[i].clone(), mut v) }
+    }
+}
+
+priv fn word(text: str, mut v: web.View<web.Empty>) {
+    v.span { v => v.text(text) }
+}
+
+priv fn step(label: str, class: str, target: str, mut v: web.View<web.Empty>) {
+    v.el("label", class: class) { v =>
+        v.attr("for", target)
+        v.text(label)
+    }
+}
+
+priv fn media_element(f: Frame, mut v: web.View<web.Empty>) {
+    if f.is_video {
+        v.el("video") { v =>
+            v.attr("src", url(f.file))
+            v.attr("controls", "")
+            v.attr("muted", "")
+            v.attr("playsinline", "")
+            v.attr("loop", "")
+            v.attr("preload", "none")
+            if !f.poster.is_empty() { v.attr("poster", url(f.poster)) }
+        }
+        return
+    }
+    v.el("img") { v =>
+        v.attr("src", url(f.file))
+        v.attr("loading", "lazy")
+        v.attr("decoding", "async")
+        v.attr("alt", f.caption.clone())
+        if f.w > 0u64 {
+            v.attr("width", "${f.w}")
+            v.attr("height", "${f.h}")
+        }
+    }
+}
+
+priv fn slide(f: Frame, slug: str, at: u64, n: u64, mut v: web.View<web.Empty>) {
+    v.el("figure", class: "slide") { v =>
+        media_element(f, mut v)
+        v.el("figcaption") { v =>
+            if n > 1u64 { step("Previous", "prev", "s-${slug}-${(at + n - 1u64) % n}", mut v) }
+            v.span(class: "caption") { v => v.text(f.caption.clone()) }
+            v.span(class: "count") { v => v.text("${at + 1u64} / ${n}") }
+            if n > 1u64 { step("Next", "next", "s-${slug}-${(at + 1u64) % n}", mut v) }
+        }
+    }
+}
+
+priv fn pick(slug: str, at: u64, n: u64, mut v: web.View<web.Empty>) {
+    v.el("input", class: "pick") { v =>
+        v.attr("type", "radio")
+        v.attr("name", "s-${slug}")
+        v.attr("id", "s-${slug}-${at}")
+        v.attr("aria-label", "Slide ${at + 1u64} of ${n}")
+        if at == 0u64 {
+            v.attr("checked", "")
+            v.attr("autofocus", "")
+        }
+    }
+}
+
+priv fn dot_label(slug: str, at: u64, mut v: web.View<web.Empty>) {
+    v.el("label") { v =>
+        v.attr("for", "s-${slug}-${at}")
+        v.attr("aria-hidden", "true")
+    }
+}
+
+priv fn out_link(href: str, text: str, mut v: web.View<web.Empty>) {
+    v.link(href) { v => v.text(text) }
+}
+
+priv fn viewer(e: catalog.Entry, slides: [Frame], name: str, slug: str, mut v: web.View<web.Empty>) {
+    let n = slides.len()
+    v.el("dialog", class: "viewer") { v =>
+        v.attr("id", "v-${slug}")
+        v.attr("closedby", "any")
+        v.attr("aria-label", "Pictures of ${name}")
+        v.div(class: "viewer-head") { v =>
+            v.p(class: "viewer-name") { v => v.text(name) }
+            v.el("button", class: "close") { v =>
+                v.attr("type", "button")
+                v.attr("command", "close")
+                v.attr("commandfor", "v-${slug}")
+                v.text("Close")
+            }
+            v.link("#${feeds.anchor(e)}", class: "close-link") { v => v.text("Close") }
+        }
+        v.span(class: "picks") { v =>
+            for i in 0..n { pick(slug, i, n, mut v) }
+        }
+        v.div(class: "slides") { v =>
+            for i in 0..n { slide(slides[i], slug, i, n, mut v) }
+        }
+        if n > 1u64 {
+            v.div(class: "dots") { v =>
+                for i in 0..n { dot_label(slug, i, mut v) }
+            }
+        }
+        v.p(class: "viewer-links") { v =>
+            if !e.site.is_empty() { out_link(e.site, "Open website", mut v) }
+            out_link(catalog.github_url(e), "Open on GitHub", mut v)
+            if !e.x.is_empty() { out_link(e.x, "Open the post", mut v) }
+        }
+    }
+}

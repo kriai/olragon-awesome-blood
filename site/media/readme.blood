@@ -1,0 +1,180 @@
+/// The pictures and videos a README points at, as absolute addresses.
+namespace awesome_blood.media
+
+@derive(Eq, Show)
+pub struct Ref {
+    pub url: str
+    pub alt: str
+}
+
+/// Where the README's relative addresses start from.
+pub struct Base {
+    /// `owner/repo`
+    pub repo: str
+    /// Folder of the README inside the repository, or empty.
+    pub path: str
+}
+
+priv const RAW: str = "https://raw.githubusercontent.com"
+
+pub fn readme_url(base: Base) -> str {
+    let folder = if base.path.is_empty() { "" } else { "${base.path}/" }
+    "${RAW}/${base.repo}/HEAD/${folder}README.md"
+}
+
+/// Badges, counters and drawings that say nothing about the project.
+pub fn is_noise(url: str) -> bool {
+    let low = url.lower()
+    let marks: Vec<str> = ["shields.io", "badge", "badgen.net", "codecov.io", "star-history", "contrib.rocks", "repobeats", "komarev.com", "buymeacoffee", "ko-fi.com", ".svg"]
+    for i in 0..marks.len() {
+        if low.contains(marks[i]) { return true }
+    }
+    false
+}
+
+/// `a/./b/../c` -> `a/c`; never climbs above the start.
+priv fn normalize(path: str) -> str {
+    let parts = path.split("/")
+    let kept: Vec<str> = []
+    for i in 0..parts.len() {
+        let part = parts[i].clone()
+        if part.is_empty() || part == "." { continue }
+        if part == ".." {
+            if kept.len() > 0u64 { kept = kept.slice(0u64, kept.len() - 1u64) }
+            continue
+        }
+        kept.push(part)
+    }
+    let out = ""
+    for i in 0..kept.len() {
+        if i > 0u64 { out.push("/") }
+        out.push(kept[i])
+    }
+    out
+}
+
+/// `github.com/o/r/blob/ref/p` and `.../raw/ref/p` point at the file itself.
+priv fn raw_of(url: str) -> str {
+    let prefix = "https://github.com/"
+    if !url.starts_with(prefix) { return url.clone() }
+    let tail = url[(prefix.len())..(url.len())].clone()
+    let parts = tail.split("/")
+    if parts.len() < 5u64 || (parts[2u64] != "blob" && parts[2u64] != "raw") { return url.clone() }
+    let out = "${RAW}/${parts[0u64]}/${parts[1u64]}"
+    for i in 3..parts.len() { out.push("/${parts[i]}") }
+    let query = out.split("?")
+    query[0u64].clone()
+}
+
+/// The absolute https address of `target`, or `.None` when there is nothing to fetch.
+pub fn resolve(base: Base, target: str) -> Option<str> {
+    let t = target.trim().replace(" ", "%20").replace("&amp;", "&")
+    if t.is_empty() || t.starts_with("#") || t.starts_with("data:") || t.starts_with("mailto:") { return .None }
+    if t.starts_with("https://") { return .Some(raw_of(t)) }
+    if t.starts_with("http://") { return .Some(raw_of("https://${t[(7u64)..(t.len())]}")) }
+    if t.starts_with("//") { return .Some("https:${t}") }
+    let joined = if t.starts_with("/") { t.clone() } else { "${base.path}/${t}" }
+    let path = normalize(joined)
+    if path.is_empty() { return .None }
+    .Some("${RAW}/${base.repo}/HEAD/${path}")
+}
+
+priv fn index_from(text: str, needle: str, from: u64) -> Option<u64> {
+    if from >= text.len() { return .None }
+    let rest = text[(from)..(text.len())]
+    try { .Some(from + rest.find(needle)?) } catch { std.NotFound { .. } => .None }
+}
+
+/// The value of `name="..."` (or single quotes) inside one tag.
+priv fn attribute(tag: str, name: str) -> str {
+    for quote in ["\"", "'"] {
+        let opening = " ${name}=${quote}"
+        if index_from(tag, opening, 0u64) is .Some(at) {
+            let start = at + opening.len()
+            if index_from(tag, quote, start) is .Some(end) { return tag[(start)..(end)].clone() }
+        }
+    }
+    ""
+}
+
+priv fn is_video_link(url: str) -> bool {
+    let low = url.lower()
+    low.contains("user-attachments/assets/") || low.ends_with(".mp4") || low.ends_with(".webm")
+}
+
+priv fn add(mut out: Vec<Ref>, base: Base, target: str, alt: str) {
+    let .Some(url) = resolve(base, target) else { return }
+    if is_noise(url) { return }
+    for i in 0..out.len() {
+        if out[i].url == url { return }
+    }
+    out.push(Ref { url, alt: alt.trim().clone() })
+}
+
+/// `![alt](target "title")` and links to a video file.
+priv fn markdown_refs(line: str, base: Base, mut out: Vec<Ref>) {
+    let from = 0u64
+    while index_from(line, "](", from) is .Some(middle) {
+        let start = middle + 2u64
+        let .Some(end) = index_from(line, ")", start) else { break }
+        from = start
+        let inside = line[(start)..(end)].trim().split(" ")
+        let target = inside[0u64].replace("<", "").replace(">", "")
+        // The "[" matching this "](" opens the text (a badge can sit inside a link); "![" makes it a
+        // picture.
+        let open = middle
+        let depth = 0u64
+        while open > 0u64 {
+            let b = line.byte(open - 1u64)
+            if b == '[' {
+                if depth == 0u64 { break }
+                depth -= 1u64
+            } else if b == ']' {
+                depth += 1u64
+            }
+            open -= 1u64
+        }
+        let picture = open >= 2u64 && line.byte(open - 2u64) == '!'
+        let text = if open > 0u64 { line[(open)..(middle)].clone() } else { "" }
+        if picture {
+            add(mut out, base, target, text)
+        } else if is_video_link(target) {
+            add(mut out, base, target, text)
+        }
+    }
+}
+
+/// `<img src>`, `<video src>` and `<source src>`.
+priv fn html_refs(line: str, base: Base, mut out: Vec<Ref>) {
+    for opening in ["<img ", "<video ", "<source "] {
+        let from = 0u64
+        while index_from(line, opening, from) is .Some(at) {
+            let end = index_from(line, ">", at) ?? line.len()
+            let tag = line[(at)..(end)]
+            from = at + opening.len()
+            add(mut out, base, attribute(tag, "src"), attribute(tag, "alt"))
+        }
+    }
+}
+
+/// Every reference of a README in the order it is written, code blocks left out.
+pub fn media_refs(text: str, base: Base) -> Vec<Ref> {
+    let out: Vec<Ref> = []
+    let lines = text.split("\n")
+    let fenced = false
+    for i in 0..lines.len() {
+        let line = lines[i].trim().clone()
+        if line.starts_with("```") || line.starts_with("~~~") {
+            fenced = !fenced
+            continue
+        }
+        if fenced { continue }
+        if line.starts_with("https://") && !line.contains(" ") && is_video_link(line) {
+            add(mut out, base, line, "")
+            continue
+        }
+        markdown_refs(line, base, mut out)
+        html_refs(line, base, mut out)
+    }
+    out
+}

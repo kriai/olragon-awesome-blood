@@ -2,3 +2,6 @@ site/.vendor/
 site/target/
 site/dist/
 .DS_Store
+site/.media-local/
+site/data/*
+!site/data/scan.json

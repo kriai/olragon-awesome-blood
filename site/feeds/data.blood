@@ -1,0 +1,30 @@
+/// What the four renderers read: the list, its history (scripts/changes.ts) and the daily signals.
+namespace feeds
+
+/// An entry as the history names it. It may no longer be on the list.
+@derive(std.Json)
+pub struct Ref {
+    pub repo: str
+    pub path: str = ""
+    pub name: str = ""
+}
+
+/// What one day changed.
+@derive(std.Json)
+pub struct Day {
+    /// "YYYY-MM-DD", UTC.
+    pub day: str
+    pub added: Vec<Ref> = []
+    pub removed: Vec<Ref> = []
+}
+
+pub struct Source {
+    pub catalog: catalog.Catalog
+    /// data/changes.json, newest day first.
+    pub changes: Vec<Day> = []
+    pub signals: model.Signals = model.Signals {}
+}
+
+pub fn parse_changes(text: str) -> Vec<Day> fails { std.json.Bad } {
+    std.json.decode<Vec<Day>>(text)?
+}

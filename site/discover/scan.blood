@@ -8,6 +8,8 @@ pub struct Found {
     pub repo: str
     pub stars: u64 = 0u64
     pub pushed: str = ""
+    /// Share of the file bytes in .blood files, in tenths of a percent.
+    pub blood_permille: u64 = 0u64
     pub desc: str = ""
 }
 

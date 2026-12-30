@@ -1,6 +1,7 @@
 #!/bin/sh
 # Starts the built server on fixtures and checks what it answers. Run scripts/build.sh first.
 #   scripts/check-local.sh [port]          start, check, stop
+#   MEDIA_DIR=<folder> ...                 pictures to serve (default: .media-local, if the job ran)
 #   BASE=http://host:port scripts/check-local.sh   check a server that already runs
 set -eu
 cd "$(dirname "$0")/.."
@@ -14,12 +15,13 @@ cleanup() {
 trap cleanup EXIT
 
 if [ -z "${BASE:-}" ]; then
+  bun scripts/changes.ts >/dev/null
   BASE="http://127.0.0.1:$PORT"
   if curl -s -o /dev/null -m 1 "$BASE/healthz"; then
     echo "port $PORT is already in use" >&2
     exit 1
   fi
-  ./dist/server --root .. --host 127.0.0.1 --port "$PORT" --vitals fixture --visitors fixture 2>"$TMP/server.log" &
+  ./dist/server --root .. --host 127.0.0.1 --port "$PORT" --vitals fixture --visitors fixture --media-dir "${MEDIA_DIR:-$PWD/.media-local}" 2>"$TMP/server.log" &
   PID=$!
   i=0
   until curl -sf -o /dev/null "$BASE/healthz"; do
@@ -57,15 +59,30 @@ grep -q 'class="trace trace-large"' "$TMP/vitals.html" || fail "no trace on /vit
 grep -q '<h2>Visitors</h2>' "$TMP/vitals.html" || fail "no visitors section with the fixture"
 echo "ok /vitals has the trace and the fixture visitors"
 
+grep -q 'role="search"' "$TMP/home.html" || fail "no search on /"
+curl -s "$BASE/?q=browser&sort=stars" >"$TMP/find.html"
+grep -q 'class="entries results"' "$TMP/find.html" || fail "/?q= is not a flat list"
+curl -s "$BASE/?q=zzzznothing" | grep -q 'Nothing matches' || fail "no empty state"
+echo "ok / searches"
+
 curl -s "$BASE/how" >"$TMP/how.html"
 grep -q 'Requests since start' "$TMP/how.html" || fail "no live numbers on /how"
-grep -q 'https://bloodbrowser.context.dev' "$TMP/how.html" || fail "no screenshot engine piece on /how"
+# The screenshot engine is on /how only where the media job has run.
+if [ -f "${MEDIA_DIR:-$PWD/.media-local}/manifest.json" ]; then
+  grep -q 'https://bloodbrowser.context.dev' "$TMP/how.html" || fail "no screenshot engine piece on /how"
+else
+  ! grep -q 'media job\|headless browser' "$TMP/how.html" || fail "/how claims a media job that has not run"
+fi
 grep -q 'href="/how"' "$TMP/home.html" || fail "/ does not link /how"
 echo "ok /how has the numbers and the pieces"
 
 grep -q 'href="/?task=learn"' "$TMP/home.html" || fail "no task links on /"
 grep -q 'href="/scan"' "$TMP/home.html" || fail "/ does not link /scan"
-curl -s "$BASE/scan" | grep -q 'We have not read these yet' || fail "/scan does not say its rows are unread"
+curl -s "$BASE/scan" | grep -q 'not read by us yet' || fail "/scan does not say its rows are unread"
+curl -s "$BASE/?task=learn" >"$TMP/task.html"
+grep -q 'class="entries results"' "$TMP/task.html" || fail "/?task= is not a flat list"
+grep -q 'aria-current="true">Learn Blood<' "$TMP/task.html" || fail "/?task= does not mark its task"
+! grep -q 'class="rising"' "$TMP/task.html" || fail "a filtered page shows the rising list"
 echo "ok / has the tasks, /scan says its rows are unread"
 
 curl -s "$BASE/live.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert d["now"] and d["ring"]; print("ok /live.json, ring of", len(d["ring"]))' || fail "/live.json"
@@ -85,3 +102,24 @@ for asset in $(grep -o '/assets/[^"]*' "$TMP/vitals.html" | sort -u); do
   echo "$head" | grep -qi 'immutable' || fail "$asset is not immutable"
 done
 echo "ok healthz, robots, sitemap, 404, assets"
+
+for bad in /media/x/manifest.json /media/..%2f..%2fdata/entries.json /media/a/b.svg; do
+  case "$(curl -s --path-as-is -o /dev/null -w '%{http_code}' "$BASE$bad")" in 400|404) ;; *) fail "$bad is served" ;; esac
+done
+thumb=$(grep -o '/media/[^"]*thumb[^"]*' "$TMP/home.html" | head -1 || true)
+if [ -n "$thumb" ]; then
+  head=$(curl -s -D - -o /dev/null "$BASE$thumb")
+  echo "$head" | grep -qi '^content-type: image/' || fail "$thumb has no image type"
+  echo "$head" | grep -qi 'immutable' || fail "$thumb is not immutable"
+  echo "ok media: $(grep -o 'class="media-line"' "$TMP/home.html" | wc -l | tr -d ' ') rows with a viewer, unsafe names refused"
+else
+  echo "ok media: none in this folder, unsafe names refused"
+fi
+
+curl -s "$BASE/changes" | grep -q '>Added<' || fail "/changes has no history"
+curl -s "$BASE/feed.xml" | python3 -I -c 'import sys,xml.dom.minidom as m; d=m.parseString(sys.stdin.buffer.read()); n=len(d.getElementsByTagName("entry")); assert n; print("ok /feed.xml,", n, "day(s)")' || fail "/feed.xml"
+curl -s "$BASE/index.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); n=len(d["entries"]); assert n == len(json.load(open("../data/entries.json"))["entries"]) and "checked" in d; assert len({e["url"] for e in d["entries"]}) == n; print("ok /index.json,", n, "entries with distinct row ids")' || fail "/index.json"
+curl -s "$BASE/llms.txt" | grep -q 'https://awesome-blood.olragon.com/index.json' || fail "/llms.txt"
+grep -q 'type="application/atom+xml"' "$TMP/home.html" || fail "/ does not name the feed"
+curl -s "$BASE/sitemap.xml" | grep -q '/changes</loc>' || fail "/changes not in the sitemap"
+echo "ok /changes, /llms.txt, feed link"

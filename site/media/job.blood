@@ -1,0 +1,198 @@
+/// One entry at a time. What cannot be fetched again keeps what the last run made.
+namespace awesome_blood.media
+
+priv const README_CAP: u64 = 1048576u64
+priv const IMAGE_CAP: u64 = 5242880u64
+priv const VIDEO_CAP: u64 = 20971520u64
+priv const MAX_SLIDES: u64 = 6u64
+/// Smaller pictures are icons and buttons, not something to look at.
+priv const MIN_W: u64 = 200u64
+priv const MIN_H: u64 = 100u64
+
+/// Failures by reason.
+pub struct Tally {
+    pub reasons: Vec<(str, u64)> = []
+}
+
+pub fn count_failure(mut t: Tally, why: str) {
+    for i in 0..t.reasons.len() {
+        let (name, n) = t.reasons[i]
+        if name == why {
+            t.reasons[i] = (why.clone(), n + 1u64)
+            return
+        }
+    }
+    t.reasons.push((why.clone(), 1u64))
+}
+
+pub struct Run {
+    pub store: Store
+    pub manners: Manners = Manners {}
+    pub tally: Tally = Tally {}
+    /// `YYYY-MM-DD`
+    pub today: str
+}
+
+priv struct Found {
+    slides: Vec<manifest.Slide> = []
+    video: str = ""
+    thumb: str = ""
+    /// Something could not be fetched for now.
+    partial: bool = false
+}
+
+/// The thumbnail of a picture, saved; `""` when it cannot be made.
+priv fn thumb_of(store: Store, dir: str, img: image.Image) -> str needs { std.sys.Fs } {
+    let made: Result<Picture, image.Error> = try { thumbnail(img)? }
+    if made is .Ok(t) { return save(store, dir, "thumb", t.bytes.view_of(), t.ext) }
+    ""
+}
+
+/// Turns one downloaded picture into a slide; an animated GIF is kept as it is.
+priv fn add_picture(mut run: Run, dir: str, alt: str, bytes: [u8], gif: bool, mut found: Found) needs { std.sys.Fs } {
+    if found.slides.len() == MAX_SLIDES { return }
+    let done: Result<(), image.Error> = try {
+        let img = open_image(bytes)?
+        let w = img.w.to_u64()
+        let h = img.h.to_u64()
+        if w >= MIN_W && h >= MIN_H {
+            if found.thumb.is_empty() { found.thumb = thumb_of(run.store, dir, img) }
+            if gif {
+                let file = save(run.store, dir, "slide", bytes, "gif")
+                if !file.is_empty() { found.slides.push(manifest.Slide { file, alt: alt.clone(), w, h }) }
+            } else {
+                let fitted = fit_width(move img)?
+                let p = encode_best(fitted)?
+                let file = save(run.store, dir, "slide", p.bytes.view_of(), p.ext)
+                if !file.is_empty() { found.slides.push(manifest.Slide { file, alt: alt.clone(), w: p.w, h: p.h }) }
+            }
+        }
+    }
+    if done is .Err(_) { count_failure(mut run.tally, "image could not be decoded") }
+}
+
+priv fn take(mut run: Run, dir: str, link: Ref, bytes: [u8], mut found: Found) needs { std.sys.Fs } {
+    match sniff(bytes) {
+        .Png | .Jpeg | .Webp => {
+            if bytes.len() > IMAGE_CAP { count_failure(mut run.tally, "image over 5 MB") } else { add_picture(mut run, dir, link.alt, bytes, false, mut found) }
+        },
+        .Gif => {
+            if bytes.len() > IMAGE_CAP { count_failure(mut run.tally, "image over 5 MB") } else { add_picture(mut run, dir, link.alt, bytes, true, mut found) }
+        },
+        .Mp4 => {
+            if found.video.is_empty() { found.video = save(run.store, dir, "video", bytes, "mp4") }
+        },
+        .Webm => {
+            if found.video.is_empty() { found.video = save(run.store, dir, "video", bytes, "webm") }
+        },
+        .Other => count_failure(mut run.tally, "not a picture or video"),
+    }
+}
+
+/// The pictures and videos of the README.
+priv fn readme_media(mut run: Run, dir: str, base: Base, mut found: Found) needs { http.Client, std.sys.Clock, std.sys.Fs } {
+    let text = match get(mut run.manners, readme_url(base), README_CAP) {
+        .Body(bytes) => std.text.from_utf8_lossy(bytes.view_of()),
+        .Gone => {
+            count_failure(mut run.tally, "no README")
+            return
+        },
+        .Failed(why) => {
+            count_failure(mut run.tally, "README: ${why}")
+            found.partial = true
+            return
+        },
+    }
+    let links = media_refs(text, base)
+    for i in 0..links.len() {
+        if found.slides.len() == MAX_SLIDES && !found.video.is_empty() { break }
+        let url = links[i].url.clone()
+        let low = url.lower()
+        // An address without an extension may be a picture or a video.
+        let cap = if low.ends_with(".png") || low.ends_with(".jpg") || low.ends_with(".jpeg") { IMAGE_CAP } else { VIDEO_CAP }
+        match get(mut run.manners, url, cap) {
+            .Body(bytes) => take(mut run, dir, links[i], bytes.view_of(), mut found),
+            .Gone => count_failure(mut run.tally, "media link is dead"),
+            .Failed(why) => {
+                count_failure(mut run.tally, "media: ${why}")
+                found.partial = true
+            },
+        }
+    }
+}
+
+priv fn site_shot(mut run: Run, dir: str, url: str, mut media: manifest.Media) needs { Shooter, std.sys.Fs } {
+    match Shooter.site(url) {
+        .Err(why) => count_failure(mut run.tally, "site shot: ${why}"),
+        .Ok(images) => {
+            let done: Result<(), image.Error> = try {
+                let small = open_image(images.once.view_of())?
+                let first = encode_best(small)?
+                let large = open_image(images.twice.view_of())?
+                let second = encode_best(large)?
+                let file = save(run.store, dir, "site", first.bytes.view_of(), first.ext)
+                let file2x = save(run.store, dir, "site2x", second.bytes.view_of(), second.ext)
+                if media.thumb.is_empty() { media.thumb = thumb_of(run.store, dir, small) }
+                if !file.is_empty() { media.shot_site = .Some(manifest.SiteShot { file, file2x, taken: run.today.clone() }) }
+            }
+            if done is .Err(_) { count_failure(mut run.tally, "site shot: could not encode") }
+        },
+    }
+}
+
+priv fn post_shot(mut run: Run, dir: str, url: str, mut media: manifest.Media) needs { Shooter, std.sys.Fs } {
+    match Shooter.post(url) {
+        .Err(why) => count_failure(mut run.tally, "post shot: ${why}"),
+        .Ok(png) => {
+            let done: Result<(), image.Error> = try {
+                let img = open_image(png.view_of())?
+                let p = encode_best(img)?
+                let file = save(run.store, dir, "post", p.bytes.view_of(), p.ext)
+                if media.thumb.is_empty() { media.thumb = thumb_of(run.store, dir, img) }
+                if !file.is_empty() { media.shot_x = .Some(manifest.PostShot { file, taken: run.today.clone() }) }
+            }
+            if done is .Err(_) { count_failure(mut run.tally, "post shot: could not encode") }
+        },
+    }
+}
+
+/// Everything for one entry, starting from what the last run had.
+pub fn collect(mut run: Run, entry: catalog.Entry, previous: manifest.Media) -> manifest.Media needs {
+    http.Client, Shooter, std.sys.Clock, std.sys.Fs
+} {
+    let key = manifest.key_of(entry.repo, entry.path)
+    let dir = manifest.slug(key)
+    let found = Found {}
+    readme_media(mut run, dir, Base { repo: entry.repo.clone(), path: entry.path.clone() }, mut found)
+    let media = manifest.Media { key }
+    // A run that missed some of the pictures must not lose the ones we already have.
+    if found.partial && found.slides.len() < previous.slides.len() {
+        media.slides = previous.slides.clone()
+        media.video = previous.video.clone()
+        media.thumb = previous.thumb.clone()
+    } else {
+        media.thumb = found.thumb.clone()
+        if !found.video.is_empty() {
+            let poster = if found.slides.is_empty() { "" } else { found.slides[0u64].file.clone() }
+            media.video = .Some(manifest.Video { file: found.video.clone(), poster })
+        } else if found.partial {
+            media.video = previous.video.clone()
+        }
+        media.slides = found.slides.clone()
+    }
+    if Shooter.takes_pictures() {
+        if !entry.site.is_empty() {
+            media.shot_site = previous.shot_site.clone()
+            site_shot(mut run, dir, entry.site, mut media)
+        }
+        if !entry.x.is_empty() {
+            media.shot_x = previous.shot_x.clone()
+            post_shot(mut run, dir, entry.x, mut media)
+        }
+    } else {
+        media.shot_site = previous.shot_site.clone()
+        media.shot_x = previous.shot_x.clone()
+    }
+    if media.thumb.is_empty() { media.thumb = previous.thumb.clone() }
+    media
+}

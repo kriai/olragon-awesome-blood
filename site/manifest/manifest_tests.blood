@@ -1,0 +1,37 @@
+namespace manifest
+
+test "a manifest survives a round trip, and missing parts stay missing" {
+    let one = Media {
+        key: "o/r",
+        thumb: "o--r/thumb-1.webp",
+        slides: [Slide { file: "o--r/slide-2.jpg", alt: "a \"screen\"", w: 800u64, h: 500u64 }],
+        video: .Some(Video { file: "o--r/video-3.mp4", poster: "o--r/slide-2.jpg" }),
+        shot_site: .Some(SiteShot { file: "o--r/site-4.jpg", file2x: "o--r/site2x-5.jpg", taken: "2026-12-30" }),
+    }
+    let m = Manifest { entries: [move one] }
+    let back = parse(encode(m))?
+    assert back == m
+    assert files(back.entries[0u64]).len() == 6u64
+    let bare = parse(r#"{"entries":[{"key":"o/r"}]}"#)?
+    assert bare.entries[0u64].video is .None
+    assert bare.entries[0u64].slides.is_empty()
+    assert find(bare, "o/r") == .Some(0u64)
+    assert find(bare, "o/x") is .None
+}
+
+test "keys, folders and safe names" {
+    assert key_of("o/r", "") == "o/r"
+    assert key_of("o/r", "a/b") == "o/r/a/b"
+    assert slug("o/r/a b") == "o--r--a-b"
+    assert slug("../x") == "-.--x"
+    assert safe_name("o--r")
+    assert safe_name("slide-1a2b.jpg")
+    assert !safe_name("..")
+    assert !safe_name(".hidden")
+    assert !safe_name("a/b")
+    assert !safe_name("a%2e")
+    assert !safe_name("")
+    assert content_type("a.webp") == .Some("image/webp")
+    assert content_type("a.svg") is .None
+    assert content_type("manifest.json") is .None
+}

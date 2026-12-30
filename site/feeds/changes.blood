@@ -1,0 +1,61 @@
+/// The body of /changes.
+namespace feeds
+
+priv fn row(name: str, href: str, repo: str, mut v: web.View<web.Empty>) {
+    v.li { v =>
+        v.link(href, class: "name") { v => v.text(name) }
+        v.span(class: "repo") { v => v.text(repo) }
+    }
+}
+
+priv fn group(title: str, src: Source, refs: [Ref], mut v: web.View<web.Empty>) {
+    if refs.len() == 0u64 { return }
+    v.h3 { v => v.text(title) }
+    v.ul(class: "changed") { v =>
+        for i in 0..refs.len() {
+            let (name, href) = target(src, refs[i], "")
+            row(name, href, refs[i].repo.clone(), mut v)
+        }
+    }
+}
+
+priv fn archived_block(src: Source, mut v: web.View<web.Empty>) {
+    let gone = archived(src)
+    if gone.is_empty() { return }
+    let checked = src.signals.checked.clone()
+    v.section(class: "block") { v =>
+        v.h2 { v => v.text("Archived on GitHub") }
+        if checked.len() >= 10u64 {
+            v.p(class: "section-intro") { v => v.text("As of ${long_date(checked[0u64..10u64].clone())}.") }
+        }
+        v.ul(class: "changed") { v =>
+            for i in 0..gone.len() {
+                let e = src.catalog.entries[gone[i]]
+                row(catalog.entry_name(e), "/#${anchor(e)}", e.repo.clone(), mut v)
+            }
+        }
+    }
+}
+
+priv fn day_block(src: Source, d: Day, mut v: web.View<web.Empty>) {
+    v.section(class: "block", id: d.day) { v =>
+        v.h2 { v => v.text(long_date(d.day)) }
+        group("Added", src, d.added, mut v)
+        group("Removed", src, d.removed, mut v)
+    }
+}
+
+pub fn changes_html(src: Source) -> str {
+    web.render_html { v =>
+        v.p(class: "back") { v => v.link("/") { v => v.text("Awesome Blood") } }
+        v.h1 { v => v.text("Changes") }
+        v.p(class: "lead") { v =>
+            v.text("What joined and left the list, newest first. ")
+            v.link("/feed.xml") { v => v.text("Follow by feed") }
+        }
+        archived_block(src, mut v)
+        for i in 0..src.changes.len() {
+            day_block(src, src.changes[i], mut v)
+        }
+    }
+}

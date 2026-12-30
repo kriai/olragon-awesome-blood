@@ -1,0 +1,8 @@
+/// The media manifest: what the media job writes and the server reads. Format: site/docs/media.md.
+Package {
+    name: "manifest"
+    src: "."
+    caps: []
+    test_caps: []
+    deps: []
+}

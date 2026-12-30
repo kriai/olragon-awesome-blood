@@ -11,6 +11,8 @@ Package {
         Dep { name: "brotli", source: .Blood }
         Dep { name: "model" }
         Dep { name: "catalog" }
+        Dep { name: "manifest" }
+        Dep { name: "feeds" }
         Dep { name: "discover" }
         Dep { name: "ui" }
         Dep { name: "vitals", caps: [.Fs, .Process] }

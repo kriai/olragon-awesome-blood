@@ -1,0 +1,55 @@
+/// The media folder: files named by their content, and the manifest written in one move.
+namespace awesome_blood.media
+
+pub struct Store {
+    pub root: str
+}
+
+/// Writes `bytes` as `<dir>/<stem>-<hash>.<ext>` and answers that name, or `""` when it failed. A
+/// new content gets a new name, so a file can be cached forever.
+pub fn save(store: Store, dir: str, stem: str, bytes: [u8], ext: str) -> str needs { std.sys.Fs } {
+    let digest = std.hash.blake3(bytes)
+    let file = "${dir}/${stem}-${std.enc.hex_str(digest[0u64..6u64])}.${ext}"
+    let done: Result<(), std.sys.IoError> = try {
+        std.sys.Fs.make_dir_all("${store.root}/${dir}")?
+        std.sys.Fs.write_atomic("${store.root}/${file}", bytes)?
+    }
+    if done is .Ok(_) { file } else { "" }
+}
+
+pub fn load_manifest(store: Store) -> manifest.Manifest needs { std.sys.Fs } {
+    let found: Option<str> = try { .Some(std.sys.Fs.read_text("${store.root}/${manifest.FILE}")?) } catch {
+        std.sys.IoError { .. } => .None,
+        std.Malformed { .. } => .None,
+    }
+    if found is .Some(text) {
+        let parsed: Result<manifest.Manifest, std.json.Bad> = try { manifest.parse(text)? }
+        if parsed is .Ok(m) { return m.clone() }
+    }
+    manifest.Manifest {}
+}
+
+pub fn save_manifest(store: Store, m: manifest.Manifest) -> bool needs { std.sys.Fs } {
+    let done: Result<(), std.sys.IoError> = try {
+        std.sys.Fs.make_dir_all(store.root)?
+        std.sys.Fs.write_atomic("${store.root}/${manifest.FILE}", std.bytes.of_str(manifest.encode(m)).view_of())?
+    }
+    done is .Ok(_)
+}
+
+/// Removes the files of one folder that its entry no longer names.
+pub fn prune(store: Store, entry: manifest.Media) needs { std.sys.Fs } {
+    let dir = manifest.slug(entry.key)
+    let kept = manifest.files(entry)
+    let found: Result<Vec<std.sys.DirEntry>, std.sys.IoError> = try { std.sys.Fs.list("${store.root}/${dir}")? }
+    if found is .Ok(listing) {
+        for i in 0..listing.len() {
+            let file = "${dir}/${listing[i].name}"
+            if !kept.contains(file) {
+                // A file that stays is tried again by the next run.
+                let gone: Result<(), std.sys.IoError> = try { std.sys.Fs.remove("${store.root}/${file}")? }
+                let _ = gone
+            }
+        }
+    }
+}

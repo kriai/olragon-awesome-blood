@@ -1,0 +1,130 @@
+/// `awesome-blood-media`: fills the media folder for every entry, then exits.
+namespace awesome_blood.media
+
+@derive(cli.Command)
+pub struct Args {
+    @cli.Command(long: "data", help: "The list", default: "../data/entries.json")
+    pub data: str
+    @cli.Command(long: "out", help: "Media folder", default: "../data/media")
+    pub out: str
+    @cli.Command(long: "shooter", help: "none or cdp", default: "none")
+    pub shooter: str
+    @cli.Command(long: "cdp", help: "ws://host:port/devtools/browser/… or http://host:port/json/version", default: "http://127.0.0.1:9222/json/version")
+    pub cdp: str
+    @cli.Command(long: "only", help: "Only entries whose key contains this", default: "")
+    pub only: str
+}
+
+@derive(std.Json)
+struct Version {
+    webSocketDebuggerUrl: str
+}
+
+/// The browser's WebSocket address, asked from its `/json/version` when given an http one.
+priv fn endpoint_of(given: str) -> Option<str> needs { http.Client } {
+    if !given.starts_with("http") { return .Some(given.clone()) }
+    try {
+        let reply = http.Client.execute(http.ClientRequest.get(given))?
+        .Some(std.json.decode<Version>(std.text.from_utf8_lossy(reply.body.view_of()))?.webSocketDebuggerUrl.clone())
+    } catch {
+        http.ClientError.Response { .. } => .None,
+        http.ClientError.Request { .. } => .None,
+        std.json.Bad { .. } => .None,
+    }
+}
+
+priv fn kept_of(m: manifest.Manifest, key: str) -> manifest.Media {
+    if manifest.find(m, key) is .Some(i) { return m.entries[i].clone() }
+    manifest.Media { key: key.clone() }
+}
+
+priv fn put(mut m: manifest.Manifest, move media: manifest.Media) {
+    if manifest.find(m, media.key) is .Some(i) {
+        m.entries[i] = move media
+    } else {
+        m.entries.push(move media)
+    }
+}
+
+priv fn every_entry(mut run: Run, list: catalog.Catalog, only: str) needs {
+    http.Client, Shooter, std.sys.Clock, std.sys.Fs, std.sys.Stdio
+} {
+    let m = load_manifest(run.store)
+    for i in 0..list.entries.len() {
+        let key = manifest.key_of(list.entries[i].repo, list.entries[i].path)
+        if !only.is_empty() && !key.contains(only) { continue }
+        let media = collect(mut run, list.entries[i], kept_of(m, key))
+        std.sys.Stdio.eprintln("${i + 1u64}/${list.entries.len()} ${key}: ${media.slides.len()} pictures${if media.video is .Some(_) { ", video" } else { "" }}${if media.shot_site is .Some(_) { ", site" } else { "" }}${if media.shot_x is .Some(_) { ", post" } else { "" }}")
+        let done = media.clone()
+        put(mut m, move media)
+        // Written after every entry: a run that is cut short keeps its work.
+        if save_manifest(run.store, m) { prune(run.store, done) } else { count_failure(mut run.tally, "manifest not written") }
+    }
+}
+
+priv fn read_list(path: str) -> Option<catalog.Catalog> needs { std.sys.Fs } {
+    try {
+        .Some(catalog.parse_catalog(std.sys.Fs.read_text(path)?)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+        std.Malformed { .. } => .None,
+        std.json.Bad { .. } => .None,
+    }
+}
+
+priv fn today() -> str needs { std.sys.Clock } {
+    let day = std.sys.Clock.wall().ns / 86400000000000i64
+    "${std.time.civil_from_days(day)}"
+}
+
+priv fn run_with(args: Args, list: catalog.Catalog, endpoint: str) -> u8 needs {
+    std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.sys.Fs, std.sys.Stdio, http.HostLookup
+} {
+    let run = Run { store: Store { root: args.out.clone() }, today: today() }
+    let web = http.ClientFetchConfig.default()
+    provide { http.ClientFetch(web) } {
+        provide { http.Client.Redirects(http.RedirectConfig {}) } {
+            if endpoint.is_empty() {
+                provide { Shooter.None } { every_entry(mut run, list, args.only) }
+            } else {
+                provide { Shooter.Cdp(endpoint.clone()) } { every_entry(mut run, list, args.only) }
+            }
+        }
+    }
+    for i in 0..run.tally.reasons.len() {
+        let (why, n) = run.tally.reasons[i]
+        std.sys.Stdio.eprintln("failed ${n}x: ${why}")
+    }
+    0u8
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        std.sys.Process.ignore_sigpipe()
+        let args = cli.parse_self<Args>() catch {
+            usage =>  return cli.report(move usage),
+        }
+        if args.shooter != "none" && args.shooter != "cdp" {
+            std.sys.Stdio.eprintln("awesome-blood-media: --shooter is none or cdp")
+            return 2u8
+        }
+        let .Some(list) = read_list(args.data) else {
+            std.sys.Stdio.eprintln("awesome-blood-media: cannot read ${args.data}")
+            return 1u8
+        }
+        provide { std.sys.Dns.Live, http.DnsLookup } {
+            let endpoint = ""
+            if args.shooter == "cdp" {
+                let local = http.ClientFetchConfig.default().with_allow_http(true)
+                local.allow_private_ips = true
+                provide { http.ClientFetch(local) } {
+                    endpoint = endpoint_of(args.cdp) ?? ""
+                }
+                if endpoint.is_empty() {
+                    std.sys.Stdio.eprintln("awesome-blood-media: no browser at ${args.cdp}; no screenshots this run")
+                }
+            }
+            run_with(args, list, endpoint)
+        }
+    }
+}

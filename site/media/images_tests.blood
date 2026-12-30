@@ -1,0 +1,17 @@
+namespace awesome_blood.media
+
+test "bytes are known by their first bytes" {
+    assert sniff([0x89u8, 'P', 'N', 'G', 13u8, 10u8, 26u8, 10u8, 0u8, 0u8, 0u8, 0u8]) is .Png
+    assert sniff([0u8, 0u8, 0u8, 24u8, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm']) is .Mp4
+    assert sniff([0x1au8, 0x45u8, 0xdfu8, 0xa3u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]) is .Webm
+    assert sniff(['<', 's', 'v', 'g', ' ', 'x', 'm', 'l', 'n', 's', '=', '"']) is .Other
+}
+
+test "a thumbnail is 192 by 120 from any shape" {
+    let pixels: Vec<u8> = []
+    for _ in 0..(40u64 * 300u64 * 4u64) { pixels.push(255u8) }
+    let tall = image.Image { w: 40u32, h: 300u32, pixels: move pixels }
+    let thumb = thumbnail(tall)?
+    assert thumb.w == 192u64
+    assert thumb.h == 120u64
+}

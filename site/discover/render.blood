@@ -1,8 +1,15 @@
 /// The HTML of the three pieces. Plain links, no script.
 namespace discover
 
-priv fn task_link(t: Task, mut v: web.View<web.Empty>) {
-    v.li { v => v.link("/?task=${t.id}") { v => v.text(t.label) } }
+/// The task being shown is marked, and its link leads back to the whole list.
+priv fn task_link(t: Task, on: bool, mut v: web.View<web.Empty>) {
+    v.li { v =>
+        let href = if on { "/" } else { "/?task=${t.id}" }
+        v.link(href.clone()) { v =>
+            if on { v.attr("aria-current", "true") }
+            v.text(t.label)
+        }
+    }
 }
 
 priv fn rising_item(name: str, repo: str, gained: u64, mut v: web.View<web.Empty>) {
@@ -21,15 +28,16 @@ priv fn name_of(c: catalog.Catalog, repo: str) -> str {
     repo.clone()
 }
 
-/// What sits above the list: the tasks, then this week's risers when there are any.
-pub fn render_top(c: catalog.Catalog, t: Tasks, signals: model.Signals) -> str {
+/// What sits above the list: the tasks, then this week's risers when there are any and the list
+/// is not filtered. `selected` is the id of the task shown, or empty.
+pub fn render_top(c: catalog.Catalog, t: Tasks, signals: model.Signals, selected: str, filtered: bool) -> str {
     let listed: Vec<str> = []
     for i in 0..c.entries.len() { listed.push(c.entries[i].repo.clone()) }
-    let rising = trending(signals, listed.view_of())
+    let rising: Vec<Rising> = if filtered { [] } else { trending(signals, listed.view_of()) }
     web.render_html { v =>
         v.nav(class: "tasks", label: "Tasks") { v =>
             v.ul { v =>
-                for i in 0..t.tasks.len() { task_link(t.tasks[i], mut v) }
+                for i in 0..t.tasks.len() { task_link(t.tasks[i], t.tasks[i].id == selected, mut v) }
             }
         }
         if !rising.is_empty() {
@@ -51,6 +59,7 @@ priv fn found_item(f: Found, mut v: web.View<web.Empty>) {
             v.link("https://github.com/${f.repo}", class: "name") { v => v.text(f.repo) }
             let stars = if f.stars == 1u64 { "star" } else { "stars" }
             v.span(class: "found-stars") { v => v.text("${f.stars} ${stars}") }
+            v.span(class: "found-stars") { v => v.text("${f.blood_permille / 10u64}% Blood") }
         }
         if !f.desc.is_empty() {
             v.p { v => v.text(f.desc) }

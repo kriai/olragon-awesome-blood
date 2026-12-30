@@ -1,0 +1,8 @@
+namespace awesome_blood.media
+
+test "a post address becomes its embed" {
+    assert embed_url("https://x.com/a/status/2132318786804211786") == .Some("https://platform.twitter.com/embed/Tweet.html?id=2132318786804211786&theme=dark&dnt=true")
+    assert embed_url("https://x.com/a/status/12/photo/1?s=20") == .Some("https://platform.twitter.com/embed/Tweet.html?id=12&theme=dark&dnt=true")
+    assert embed_url("https://x.com/a") is .None
+    assert embed_url("https://x.com/a/status/abc") is .None
+}

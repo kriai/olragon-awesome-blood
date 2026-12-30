@@ -1,0 +1,14 @@
+/// The media job: README pictures and videos, and screenshots, for every entry. Run once a day.
+Package {
+    name: "awesome_blood.media"
+    src: "."
+    entry: "awesome_blood.media.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    test_caps: []
+    deps: [
+        Dep { name: "catalog" }
+        Dep { name: "manifest" }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "image", source: .Blood }
+    ]
+}

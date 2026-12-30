@@ -4,12 +4,16 @@ Workspace {
     members: [
         "model",
         "catalog",
+        "manifest",
+        "media",
+        "feeds",
         "discover",
         "ui",
         "wasm",
         "vitals",
         "visitors",
         "server",
+        "signals",
     ]
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }

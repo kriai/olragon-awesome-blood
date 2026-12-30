@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
-// Finds public repositories that hold a package.blood file and writes site/data/scan.json, the data
-// of the /scan page. It runs at build time on the maintainer's machine through `gh` (code search
+// Finds public repositories that hold a package.blood file and are at least a fifth Blood, and
+// writes site/data/scan.json, the data of the /scan page. It runs at build time on the maintainer's machine through `gh` (code search
 // needs a signed-in user); it never reads or writes a token itself.
-//   bun site/scripts/scan.ts
+//   bun site/scripts/scan.ts            search again (about 40 minutes), then measure
+//   bun site/scripts/scan.ts --cached   measure the last search's repositories again
 //
 // Code search returns at most 1,000 hits per query, so the file-size range is split in halves until
 // each part fits.
@@ -12,6 +13,8 @@ const repo = new URL("../..", import.meta.url).pathname;
 const OUT = `${repo}site/data/scan.json`;
 const TERM = "filename:package.blood";
 const KEEP = 300;
+const FLOOR = 200; // .blood bytes over all file bytes, in tenths of a percent
+const CANDIDATES = `${repo}site/dist/scan-candidates.json`;
 const MAX_SIZE = 393_216; // code search does not index larger files
 const SEARCH_GAP_MS = 6_500; // code search allows 10 calls a minute
 
@@ -58,7 +61,12 @@ async function walk(low: number, high: number) {
   console.log(`size ${low}..${high}: ${first.total_count} files, ${found.size} repositories so far, ${calls} calls`);
 }
 
-await walk(0, MAX_SIZE);
+if (process.argv.includes("--cached")) {
+  for (const name of (await Bun.file(CANDIDATES).json()) as string[]) found.add(name);
+} else {
+  await walk(0, MAX_SIZE);
+  await Bun.write(CANDIDATES, JSON.stringify([...found]));
+}
 
 const { entries } = (await Bun.file(`${repo}data/entries.json`).json()) as { entries: { repo: string }[] };
 const listed = new Set(entries.map((e) => e.repo.toLowerCase()));
@@ -86,11 +94,48 @@ const oneLine = (text: string) => {
   const chars = [...flat];
   return chars.length <= 200 ? flat : chars.slice(0, 199).join("").trimEnd() + "…";
 };
-const repos = nodes
+// The share of a repository's file bytes that are in .blood files, as the signals job counts it
+// (GitHub's language statistics do not know Blood). null when the repository has no readable tree.
+type Tree = { tree: { type: string; path: string; size?: number }[] };
+async function bloodPermille(full: string): Promise<number | null> {
+  for (let attempt = 1; ; attempt++) {
+    const r = await $`gh api ${`repos/${full}/git/trees/HEAD?recursive=1`}`.nothrow().quiet();
+    if (r.exitCode === 0) {
+      let blood = 0;
+      let all = 0;
+      for (const node of (r.json() as Tree).tree) {
+        if (node.type !== "blob") continue;
+        all += node.size ?? 0;
+        if (node.path.endsWith(".blood")) blood += node.size ?? 0;
+      }
+      return all === 0 ? 0 : Math.floor((blood * 1000) / all);
+    }
+    const why = r.stderr.toString().trim();
+    if (/HTTP (404|409|422|451)|access blocked/i.test(why)) return null;
+    if (attempt >= 6) throw new Error(`tree ${full}: ${why}`);
+    console.log(`tree ${full}, waiting ${attempt} min: ${why}`);
+    await Bun.sleep(attempt * 60_000);
+  }
+}
+
+const candidates = nodes
   .filter((n) => !n.isFork && !n.isPrivate && !listed.has(n.nameWithOwner.toLowerCase()))
-  .sort((a, b) => b.stargazerCount - a.stargazerCount || a.nameWithOwner.localeCompare(b.nameWithOwner))
-  .slice(0, KEEP)
-  .map((n) => ({ repo: n.nameWithOwner, stars: n.stargazerCount, pushed: n.pushedAt?.slice(0, 10) ?? "", desc: oneLine(n.description ?? "") }));
+  .sort((a, b) => b.stargazerCount - a.stargazerCount || a.nameWithOwner.localeCompare(b.nameWithOwner));
+
+// Most stars first, eight at a time, until enough pass the floor.
+const repos: { repo: string; stars: number; pushed: string; blood_permille: number; desc: string }[] = [];
+let measured = 0;
+for (let i = 0; i < candidates.length && repos.length < KEEP; i += 8) {
+  const batch = candidates.slice(i, i + 8);
+  const shares = await Promise.all(batch.map((n) => bloodPermille(n.nameWithOwner)));
+  measured += batch.length;
+  batch.forEach((n, j) => {
+    const share = shares[j];
+    if (share === null || share < FLOOR || repos.length >= KEEP) return;
+    repos.push({ repo: n.nameWithOwner, stars: n.stargazerCount, pushed: n.pushedAt?.slice(0, 10) ?? "", blood_permille: share, desc: oneLine(n.description ?? "") });
+  });
+  if (i % 200 === 0) console.log(`measured ${measured}, kept ${repos.length}`);
+}
 
 await Bun.write(OUT, JSON.stringify({ scanned: new Date().toISOString().slice(0, 10), repos }, null, 1) + "\n");
-console.log(`scan.json: ${repos.length} of ${unread.length} unread repositories; ${forks.size} forks dropped; ${calls} search calls`);
+console.log(`scan.json: ${repos.length} kept of ${measured} measured, ${unread.length} unread repositories; ${forks.size} forks dropped; ${calls} search calls`);

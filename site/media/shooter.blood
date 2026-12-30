@@ -1,0 +1,165 @@
+/// Screenshots. `None` takes none; `Cdp` drives a browser, a fresh tab for every picture.
+namespace awesome_blood.media
+
+/// PNG bytes: the page at 1280 by 800, and the same at twice the pixels.
+pub struct SiteImages {
+    pub once: Vec<u8>
+    pub twice: Vec<u8>
+}
+
+pub service Shooter {
+    fn takes_pictures() -> bool
+    fn site(url: str) -> Result<SiteImages, str>
+    /// The card of one post on X.
+    fn post(url: str) -> Result<Vec<u8>, str>
+}
+
+pub layer Shooter.None: Shooter {
+    fn takes_pictures() -> bool { false }
+    fn site(_url: str) -> Result<SiteImages, str> { .Err("no browser") }
+    fn post(_url: str) -> Result<Vec<u8>, str> { .Err("no browser") }
+}
+
+priv const LOAD_NS: u64 = 20000000000u64
+priv const SETTLE: std.time.Duration = std.time.millis(1500)
+
+/// X's own embed of a post: made to be shown on other sites, so it needs no sign-in. Pages of
+/// x.com itself answer a headless browser with an error.
+pub fn embed_url(post: str) -> Option<str> {
+    let parts = post.split("/status/")
+    if parts.len() != 2u64 { return .None }
+    let tail = parts[1u64].split("?")
+    let id = tail[0u64].split("/")
+    if (std.num.parse_u64(id[0u64]) ?? 0u64) == 0u64 { return .None }
+    .Some("https://platform.twitter.com/embed/Tweet.html?id=${id[0u64]}&theme=dark&dnt=true")
+}
+
+priv const CARD: str = "(function(){var a=document.querySelector('article');if(!a)return '';var r=a.getBoundingClientRect();return [r.left,r.top+window.scrollY,r.width,r.height].map(Math.round).join(' ')})()"
+
+priv fn viewport(mut c: Cdp, scale: u64) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { CdpError } {
+    let _ = cdp_call(mut c, "Emulation.setDeviceMetricsOverride", "{\"width\":1280,\"height\":800,\"deviceScaleFactor\":${scale},\"mobile\":false}")?
+}
+
+priv fn capture(mut c: Cdp, params: str) -> Vec<u8> needs {
+    std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random
+} fails { CdpError } {
+    let reply = cdp_call(mut c, "Page.captureScreenshot", params)?
+    let data = result_text(reply, "data")
+    let bytes: Result<Vec<u8>, std.Malformed> = try { std.enc.base64_decode_vec(std.bytes.of_str(data).view_of(), .Standard)? }
+    match move bytes {
+        .Ok(png) => png,
+        .Err(_) => fail CdpError { why: "screenshot was not base64" },
+    }
+}
+
+priv fn load(mut c: Cdp, url: str) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { CdpError } {
+    c.loaded = false
+    let reply = cdp_call(mut c, "Page.navigate", "{\"url\":${std.json.encode(url)}}")?
+    let problem = result_text(reply, "errorText")
+    if !problem.is_empty() { fail CdpError { why: "page did not open: ${problem}" } }
+    cdp_wait_load(mut c, LOAD_NS)
+    std.sys.Clock.sleep(SETTLE)
+}
+
+priv fn site_pictures(mut c: Cdp, url: str) -> SiteImages needs {
+    std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random
+} fails { CdpError } {
+    viewport(mut c, 1u64)?
+    load(mut c, url)?
+    let once = capture(mut c, "{\"format\":\"png\"}")?
+    viewport(mut c, 2u64)?
+    std.sys.Clock.sleep(SETTLE)
+    let twice = capture(mut c, "{\"format\":\"png\"}")?
+    SiteImages { once: move once, twice: move twice }
+}
+
+/// The post's box as `left top width height`, waiting while the page is still drawing it.
+priv fn card_box(mut c: Cdp) -> Vec<u64> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { CdpError } {
+    for _ in 0..16u64 {
+        let reply = cdp_call(mut c, "Runtime.evaluate", "{\"expression\":${std.json.encode(CARD)},\"returnByValue\":true}")?
+        let parts = result_text(reply, "result").split(" ")
+        if parts.len() == 4u64 {
+            let out: Vec<u64> = []
+            for i in 0..4u64 { out.push(std.num.parse_u64(parts[i]) ?? 0u64) }
+            if out[2u64] > 0u64 && out[3u64] > 0u64 { return out }
+        }
+        std.sys.Clock.sleep(std.time.millis(1000))
+    }
+    fail CdpError { why: "the post was not shown" }
+}
+
+priv fn post_picture(mut c: Cdp, url: str) -> Vec<u8> needs {
+    std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random
+} fails { CdpError } {
+    // The card is narrow, so it is taken at twice the pixels.
+    viewport(mut c, 2u64)?
+    load(mut c, url)?
+    let _ = card_box(mut c)?
+    // Pictures inside the post arrive after its text.
+    std.sys.Clock.sleep(SETTLE)
+    let place = card_box(mut c)?
+    let height = if place[3u64] > 1600u64 { 1600u64 } else { place[3u64] }
+    capture(mut c, "{\"format\":\"png\",\"captureBeyondViewport\":true,\"clip\":{\"x\":${place[0u64]},\"y\":${place[1u64]},\"width\":${place[2u64]},\"height\":${height},\"scale\":1}}")?
+}
+
+priv fn dial(endpoint: str) -> Cdp needs {
+    std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, http.HostLookup
+} fails { CdpError } {
+    let limits = http.WsClientConfig { max_frame_bytes: 67108864u64, max_message_bytes: 67108864u64 }
+    let config = http.WsDialConfig { allow_insecure: true, allow_private_ips: true, client: limits }
+    let conn: Result<http.WsConn, http.WsConnError> = try { http.WsConn.connect(endpoint, [], .None, config)? }
+    match move conn {
+        .Ok(open) => Cdp { conn: move open },
+        .Err(_) => fail CdpError { why: "no browser at the endpoint" },
+    }
+}
+
+/// Opens a tab, runs `site` or `post` in it, and closes the tab whatever happened.
+priv fn in_new_tab(endpoint: str, url: str, is_post: bool) -> Result<SiteImages, str> needs {
+    std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, http.HostLookup
+} {
+    let opened: Result<Cdp, CdpError> = try { dial(endpoint)? }
+    let c: Cdp = match move opened {
+        .Ok(conn) => conn,
+        .Err(e) => return .Err(e.why.clone()),
+    }
+    let target = ""
+    let shot: Result<SiteImages, CdpError> = try {
+        let made = cdp_call(mut c, "Target.createTarget", "{\"url\":\"about:blank\"}")?
+        target = result_text(made, "targetId")
+        let attached = cdp_call(mut c, "Target.attachToTarget", "{\"targetId\":${std.json.encode(target)},\"flatten\":true}")?
+        c.session = result_text(attached, "sessionId")
+        let _ = cdp_call(mut c, "Page.enable", "{}")?
+        if is_post {
+            SiteImages { once: post_picture(mut c, url)?, twice: Vec.new() }
+        } else {
+            site_pictures(mut c, url)?
+        }
+    }
+    c.session = ""
+    // A tab that will not close goes away with the browser.
+    let closed: Result<std.json.Value, CdpError> = try { cdp_call(mut c, "Target.closeTarget", "{\"targetId\":${std.json.encode(target)}}")? }
+    let _ = closed
+    let Cdp { conn, .. } = move c
+    http.WsConn.close(move conn, http.WsClose.normal(), 2000u64)
+    match move shot {
+        .Ok(images) => .Ok(move images),
+        .Err(e) => .Err(e.why.clone()),
+    }
+}
+
+pub layer Shooter.Cdp(move endpoint: str): Shooter needs {
+    std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, http.HostLookup
+} {
+    fn takes_pictures() -> bool { true }
+
+    fn site(url: str) -> Result<SiteImages, str> { in_new_tab(endpoint, url, false) }
+
+    fn post(url: str) -> Result<Vec<u8>, str> {
+        let .Some(embed) = embed_url(url) else { return .Err("not the address of a post") }
+        match in_new_tab(endpoint, embed, true) {
+            .Ok(images) => .Ok(images.once.clone()),
+            .Err(why) => .Err(why.clone()),
+        }
+    }
+}
