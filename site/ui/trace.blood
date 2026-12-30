@@ -1,0 +1,64 @@
+/// A trace is an SVG polyline with one step per reading; the newest point is at the right edge.
+namespace ui
+
+priv const STEP: u64 = 10u64
+priv const HEIGHT: u64 = 1000u64
+priv const PAD: u64 = 20u64
+
+/// The `points` attribute for `values` against a ceiling of `top`.
+pub fn points(values: [u64], top: u64) -> str {
+    let out = ""
+    let n = values.len()
+    let slots = model.RING
+    let ceiling = if top == 0u64 { 1u64 } else { top }
+    for i in 0..n {
+        let v = if values[i] > ceiling { ceiling } else { values[i] }
+        let x = (slots - n + i) * STEP
+        let y = HEIGHT - PAD - v * (HEIGHT - 2u64 * PAD) / ceiling
+        out.push("${x},${y} ")
+    }
+    out
+}
+
+pub fn view_box() -> str { "0 0 ${(model.RING - 1u64) * STEP} ${HEIGHT}" }
+
+pub struct Line {
+    pub class: str
+    pub points: str
+}
+
+/// An SVG with one polyline per line, drawn in order. `label` names it for a screen reader.
+pub fn chart(mut v: web.View<Msg>, class: str, label: str, lines: [Line]) {
+    v.el("svg", class: class, label: label, role: "img") { v =>
+        v.attr("viewBox", view_box())
+        v.attr("preserveAspectRatio", "none")
+        for line in lines { polyline(mut v, line) }
+    }
+}
+
+priv fn polyline(mut v: web.View<Msg>, line: Line) {
+    v.el("polyline", class: line.class) { v =>
+        v.attr("points", line.points)
+        v.attr("vector-effect", "non-scaling-stroke")
+    }
+}
+
+/// The largest value, rounded up to the first of 1, 2 or 5 times a power of ten kilobytes.
+pub fn rate_ceiling(values: [u64]) -> u64 {
+    let peak = 0u64
+    for i in 0..values.len() {
+        if values[i] > peak { peak = values[i] }
+    }
+    let top = 4096u64
+    while top < peak { top *= 2u64 }
+    top
+}
+
+/// The CPU chart ceiling in tenths of a percent: 25%, 50% or 100%.
+pub fn cpu_ceiling(ring: [model.Point]) -> u64 {
+    let peak = 0u64
+    for i in 0..ring.len() {
+        if ring[i].cpu > peak { peak = ring[i].cpu }
+    }
+    if peak <= 250u64 { 250u64 } else if peak <= 500u64 { 500u64 } else { 1000u64 }
+}

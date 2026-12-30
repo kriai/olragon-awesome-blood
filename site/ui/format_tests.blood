@@ -1,0 +1,15 @@
+namespace ui
+
+test "readouts" {
+    assert percent(41u64) == "4.1%"
+    assert percent_whole(46u64) == "5%"
+    assert load(2u64) == "0.02"
+    assert load(153u64) == "1.53"
+    assert bytes(512u64) == "512 B"
+    assert bytes(64u64 * 1048576u64) == "64 MB"
+    assert bytes(2040109466u64) == "1.9 GB"
+    assert rate(1229u64) == "1.2 kB/s"
+    assert rate(0u64) == "0.0 kB/s"
+    assert uptime(3u64 * 86400u64 + 4u64 * 3600u64 + 5u64) == "3 d 4 h"
+    assert uptime(59u64) == "59 s"
+}

@@ -1,0 +1,66 @@
+/// The islands: the server renders them with a snapshot, the browser keeps them current from
+/// `/events`.
+namespace ui
+
+pub const EVENTS_URL: str = "/events"
+/// The frame sent once per connection: the latest reading and the whole ring.
+pub const EVENT_RING: str = "ring"
+/// The frame sent every second: one reading.
+pub const EVENT_SAMPLE: str = "sample"
+
+pub enum Msg {
+    Sse(web.net.EventEv),
+}
+
+priv fn init(move p: model.Snapshot) -> model.Snapshot { move p }
+
+priv fn on(mut s: model.Snapshot, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    match move msg {
+        .Sse(ev) => {
+            if ev is .Event { name, data, .. } {
+                if name == EVENT_RING {
+                    let got: Result<model.Snapshot, std.json.Bad> = try { std.json.decode<model.Snapshot>(data)? }
+                    if got is .Ok(snap) {
+                        s = snap.clone()
+                        return
+                    }
+                } else if name == EVENT_SAMPLE {
+                    let got: Result<model.Sample, std.json.Bad> = try { std.json.decode<model.Sample>(data)? }
+                    if got is .Ok(sample) {
+                        model.advance(mut s, sample.clone())
+                        return
+                    }
+                }
+            }
+            cmds.skip_draw()
+        }
+    }
+}
+
+priv fn listen(mut v: web.View<Msg>) {
+    let names: Vec<str> = [EVENT_RING, EVENT_SAMPLE]
+    web.net.events(mut v, "vitals", EVENTS_URL, .{ events: move names }) { move ev => .Sse(move ev) }
+}
+
+priv fn strip(s: model.Snapshot, mut v: web.View<Msg>) {
+    listen(mut v)
+    draw_strip(s, mut v)
+}
+
+priv fn full(s: model.Snapshot, mut v: web.View<Msg>) {
+    listen(mut v)
+    draw_vitals(s, mut v)
+}
+
+pub fn strip_part() -> web.Part<model.Snapshot, Msg, model.Snapshot> {
+    web.Part.from("vitals-strip", init, strip, on)
+}
+
+pub fn vitals_part() -> web.Part<model.Snapshot, Msg, model.Snapshot> {
+    web.Part.from("vitals-full", init, full, on)
+}
+
+pub fn islands(mut b: web.Bundle) {
+    b.add(strip_part())
+    b.add(vitals_part())
+}

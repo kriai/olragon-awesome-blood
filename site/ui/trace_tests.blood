@@ -1,0 +1,13 @@
+namespace ui
+
+test "points are right aligned and inside the box" {
+    let v: Vec<u64> = [0u64, 250u64, 999u64]
+    assert points(v, 250u64) == "1170,980 1180,20 1190,20 "
+    assert points([], 250u64) == ""
+}
+
+test "ceilings step up" {
+    assert cpu_ceiling([]) == 250u64
+    assert cpu_ceiling([model.Point { cpu: 251u64 }]) == 500u64
+    assert rate_ceiling([1u64, 5000u64]) == 8192u64
+}
