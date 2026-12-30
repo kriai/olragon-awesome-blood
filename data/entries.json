@@ -298,6 +298,24 @@
       "desc": "A design tool for people and agents: layout, photo editing, live shaders and code on one canvas, with an MCP server and a CLI. Runs in the browser; the desktop builds are written in Blood."
     },
     {
+      "section": "community",
+      "repo": "s-kris/transfuse",
+      "name": "Transfuse",
+      "desc": "A 1.7 MB API client for Mac, Windows and Linux. Imports Postman and Bruno collections, keeps requests as `.http` files, no account."
+    },
+    {
+      "section": "community",
+      "repo": "ChloeVPin/Bloodcast",
+      "name": "Bloodcast",
+      "desc": "A small launcher for macOS and Linux with native Liquid Glass: apps, answers, clipboard history kept in memory only, files, windows, your own commands."
+    },
+    {
+      "section": "community",
+      "repo": "kllymx/firecrawl-blood",
+      "name": "firecrawl-blood",
+      "desc": "Firecrawl Local rebuilt in Blood as `fcb`, an 8.8 MB binary: scrape, crawl, map, the Firecrawl API with `serve`, and an MCP server. A personal experiment, not an official release."
+    },
+    {
       "section": "related",
       "repo": "anomalyco/rune",
       "name": "Rune",

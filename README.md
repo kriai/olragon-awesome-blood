@@ -94,6 +94,9 @@ Two browsers with engines of their own, both written in Blood.
 
 - [BloodDesk](https://github.com/Dafenxz0/blooddesk) <a href="https://github.com/Dafenxz0/blooddesk"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Remote desktop in a ~1.4 MB binary: browser, desktop and Android viewers, H.265/HDR10 GPU encode, its own WebRTC stack.
 - [Bleed](https://bleed.build) <a href="https://bleed.build"><img src="assets/globe.svg" width="16" height="16" alt="Website"></a> <a href="https://github.com/R44VC0RP/bleed"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A design tool for people and agents: layout, photo editing, live shaders and code on one canvas, with an MCP server and a CLI. Runs in the browser; the desktop builds are written in Blood.
+- [Transfuse](https://github.com/s-kris/transfuse) <a href="https://github.com/s-kris/transfuse"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A 1.7 MB API client for Mac, Windows and Linux. Imports Postman and Bruno collections, keeps requests as `.http` files, no account.
+- [Bloodcast](https://github.com/ChloeVPin/Bloodcast) <a href="https://github.com/ChloeVPin/Bloodcast"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A small launcher for macOS and Linux with native Liquid Glass: apps, answers, clipboard history kept in memory only, files, windows, your own commands.
+- [firecrawl-blood](https://github.com/kllymx/firecrawl-blood) <a href="https://github.com/kllymx/firecrawl-blood"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Firecrawl Local rebuilt in Blood as `fcb`, an 8.8 MB binary: scrape, crawl, map, the Firecrawl API with `serve`, and an MCP server. A personal experiment, not an official release.
 
 ## Related
 
