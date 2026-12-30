@@ -1,0 +1,16 @@
+{
+  "name": "Awesome Terminal",
+  "domain": "terminal.example",
+  "tagline": "Command-line tools worth installing.",
+  "source": "example/awesome-terminal",
+  "wording": {
+    "title": "command-line tools",
+    "projects": "command-line tools worth installing",
+    "projects_long": "command-line tools worth installing",
+    "readme": "A fixture list that proves the template. It is not published."
+  },
+  "palette": {"ground": "#f6f4ee", "text": "#1d2320", "accent": "#0b6b4f", "warm": "#8a4b12", "dim": "#55605a", "rule": "#c8d1ca"},
+  "fonts": {"display": "Fraunces", "body": "Source Sans 3", "mono": "Source Code Pro"},
+  "instrument": "none",
+  "analytics": {}
+}

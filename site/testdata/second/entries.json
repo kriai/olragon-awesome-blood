@@ -1,0 +1,80 @@
+{
+  "sections": [
+    {
+      "id": "search",
+      "title": "Search and find",
+      "intro": ""
+    },
+    {
+      "id": "read",
+      "title": "Read and compare",
+      "intro": ""
+    },
+    {
+      "id": "move",
+      "title": "Move around",
+      "intro": ""
+    },
+    {
+      "id": "measure",
+      "title": "Measure",
+      "intro": ""
+    }
+  ],
+  "entries": [
+    {
+      "section": "search",
+      "repo": "BurntSushi/ripgrep",
+      "desc": "Searches folders for a pattern, honouring `.gitignore`."
+    },
+    {
+      "section": "search",
+      "repo": "sharkdp/fd",
+      "desc": "A simple and fast alternative to `find`."
+    },
+    {
+      "section": "search",
+      "repo": "junegunn/fzf",
+      "desc": "A fuzzy finder for any list on standard input.",
+      "site": "https://junegunn.github.io/fzf/"
+    },
+    {
+      "section": "read",
+      "repo": "sharkdp/bat",
+      "desc": "A `cat` with syntax highlighting and Git marks."
+    },
+    {
+      "section": "read",
+      "repo": "dandavison/delta",
+      "desc": "A pager that makes Git diffs easy to read.",
+      "site": "https://dandavison.github.io/delta/"
+    },
+    {
+      "section": "move",
+      "repo": "ajeetdsouza/zoxide",
+      "desc": "A `cd` that remembers where you go."
+    },
+    {
+      "section": "move",
+      "repo": "eza-community/eza",
+      "desc": "A modern replacement for `ls`.",
+      "site": "https://eza.rocks/"
+    },
+    {
+      "section": "move",
+      "repo": "starship/starship",
+      "desc": "A prompt for any shell.",
+      "site": "https://starship.rs/"
+    },
+    {
+      "section": "measure",
+      "repo": "sharkdp/hyperfine",
+      "desc": "Benchmarks commands and compares them."
+    },
+    {
+      "section": "measure",
+      "repo": "bootandy/dust",
+      "desc": "Shows which folders take the disk space."
+    }
+  ]
+}
