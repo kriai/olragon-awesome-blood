@@ -37,6 +37,27 @@ test "a model survives its file" {
     assert encode_bmesh(back) == file
 }
 
+test "the file's header is the agreed layout" {
+    let m = Model { meshes: [], layers: [] }
+    m.layers.push(Layer { id: 3u8, name: "bone", on: true })
+    m.meshes.push(box_mesh("ab", 3u8, 0x010203u32, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]))
+    let f = encode_bmesh(m)
+    assert std.bytes.load_u32_le(f, 4u64) == 1u32
+    assert std.bytes.load_u32_le(f, 8u64) == 1u32
+    assert std.bytes.load_u16_le(f, 12u64) == 2u16
+    assert std.bytes.load_u16_le(f, 16u64) == 4u16
+    assert std.bytes.load_u32_le(f, 22u64) == 0x010203u32
+    assert std.bytes.load_u32_le(f, 50u64) == 24u32
+    assert std.bytes.load_u32_le(f, 54u64) == 36u32
+    // 58 bytes of header, 144 of positions and 48 of normals end at 250, so two zeros follow.
+    assert f.len() == 252u64 + 36u64 * 4u64
+    assert f[250u64] == 0u8 && f[251u64] == 0u8
+    let back = decode_bmesh(f)?
+    assert back.layers[0u64].id == 0u8 && back.layers[0u64].name == "bone"
+    assert back.meshes[0u64].layer == 0u8
+    assert back.meshes[0u64].idx == m.meshes[0u64].idx
+}
+
 test "a damaged model file is refused" {
     let file = encode_bmesh(fixture_model())
     assert (try { decode_bmesh(file[0u64..file.len() - 1u64])? }).is_err()

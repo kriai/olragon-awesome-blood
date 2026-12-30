@@ -1,0 +1,38 @@
+namespace render_demo
+
+/// `render_demo <folder>` writes the frames into the folder.
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let dir = if args.len() > 0u64 { args[0u64].clone() } else { "." }
+        std.sys.Fs.make_dir_all(dir)?
+
+        let model = scene.fixture_model()
+        let flow = scene.fixture_flow()
+        let blood = scene.Blood.seed(flow, 70.0, 90u32, 11u64)
+        for _i in 0..120u64 { scene.tick(flow, mut blood, 0.016) }
+        let view = scene.View.front(330u32, 520u32)
+        view.yaw = 0.55
+        view.pitch = 0.2
+        view.dist = 2.8
+
+        let drawn = render.svg(model, flow, blood, view, "Fixture body with its circulation")
+        std.sys.write_text("$dir/frame.svg", drawn.text)?
+
+        let text_view = view
+        text_view.w = 46u32
+        text_view.h = 36u32
+        std.sys.write_text("$dir/frame.txt", render.ascii(model, flow, blood, text_view, false).text)?
+
+        let c = web.Canvas2d.new()
+        let _ = render.canvas(mut c, model, flow, blood, view, 1.0, 0u64)
+        std.sys.Fs.write("$dir/frame.bwc2", c.to_vec())?
+
+        let up = web.GpuBuf.new()
+        render.upload(mut up, model)
+        std.sys.Fs.write("$dir/upload.bwgl", up.to_vec())?
+        let g = web.GpuBuf.new()
+        let _ = render.frame(mut g, model, flow, blood, view, 1.0)
+        std.sys.Fs.write("$dir/frame.bwgl", g.to_vec())?
+    }
+}

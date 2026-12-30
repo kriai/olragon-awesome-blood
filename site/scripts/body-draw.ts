@@ -8,15 +8,12 @@ const flow = await Bun.file(new URL("flow.json", root)).json();
 
 // The layout is written at the top of scene/bmesh.blood.
 let at = 8;
-const u8 = () => data.getUint8(at++);
 const u16 = () => ((at += 2), data.getUint16(at - 2, true));
 const u32 = () => ((at += 4), data.getUint32(at - 4, true));
 const f32 = () => ((at += 4), data.getFloat32(at - 4, true));
 const name = () => { const n = u16(); at += n; return new TextDecoder().decode(new Uint8Array(data.buffer, at - n, n)); };
-const layers = u32(), meshCount = u32();
-for (let i = 0; i < layers; i++) { u8(); u8(); name(); }
-const parts = Array.from({ length: meshCount }, () => {
-  name(); u8(); u8();
+const parts = Array.from({ length: u32() }, () => {
+  name(); name(); // part, layer
   const rgb = u32();
   const lo = [f32(), f32(), f32()], hi = [f32(), f32(), f32()];
   return { rgb, lo, hi, verts: u32(), indices: u32() };
@@ -24,7 +21,7 @@ const parts = Array.from({ length: meshCount }, () => {
 const tris: { p: number[][]; rgb: number }[] = [];
 for (const m of parts) {
   const pos = Array.from({ length: m.verts }, () => [0, 1, 2].map((k) => m.lo[k] + (u16() / 65535) * (m.hi[k] - m.lo[k])));
-  at += m.verts * 2;
+  at = Math.ceil((at + m.verts * 2) / 4) * 4; // normals, then zeros up to the indices
   const idx = Array.from({ length: m.indices }, u32);
   for (let i = 0; i < idx.length; i += 3) tris.push({ p: [pos[idx[i]], pos[idx[i + 1]], pos[idx[i + 2]]], rgb: m.rgb });
 }

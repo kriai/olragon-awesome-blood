@@ -113,7 +113,7 @@ priv fn model_of(parts: Parts, surfaces: [Surface]) -> scene.Model needs { std.s
     let model = scene.Model { meshes: [], layers: [] }
     for l in 0..parts.layers.len() {
         let spec = parts.layers[l]
-        model.layers.push(scene.Layer { id: l.to_u8(), name: spec.name.clone(), on: true })
+        model.layers.push(scene.Layer { id: l.to_u8(), name: spec.id.clone(), on: true })
         for m in 0..parts.meshes.len() {
             let mesh = parts.meshes[m]
             if mesh.layer != spec.id || surfaces[m].triangle_count() == 0u64 { continue }

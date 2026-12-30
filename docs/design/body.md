@@ -80,6 +80,16 @@ Model space is BodyParts3D's own, as `scene` defines it. Run:
 `bun scripts/body-fetch.ts && blood run --release awesome_blood.body.convert.main` (in `site/`, in Terminal);
 `bun scripts/body-draw.ts coarse out.svg` draws the graph over a model (`docs/design/shots/anatomy-*.png`).
 
+## Renderer as built (unit R)
+- **API.** `render.svg(model, flow, blood, view, label) -> Svg{text, stats}` · `render.ascii(model, flow, blood, view, colour) ->
+  Ascii{text, stats}` (`view.w`, `view.h` are columns and rows) · `render.canvas(mut web.Canvas2d, model, flow, blood, view,
+  dpr, max_faces) -> Stats` · `render.upload(mut web.GpuBuf, model)` once, then `render.frame(mut web.GpuBuf, model, flow,
+  blood, view, dpr) -> Stats`. Upload again after a lost GL context or a new model.
+- **WebGL2 has no depth buffer.** `blood-gpu.js` v4 asks for `depth: false` and has no depth-test op, so the GPU view is an
+  X-ray (front faces, translucent, meshes far to near). Faces inside one concave mesh can overlap in the wrong order.
+  Exact hidden surfaces need a depth op upstream in blood-web, or a CPU sort per view: an (agy) follow-up.
+- **Check it in a browser:** `bun site/scripts/render-shots.ts` (all four back ends on the fixtures).
+
 ## Order
 M, R and D run in parallel now. E starts when R's contract and SVG back end are on its branch. Merge order R, D, E, M.
 Performance or architecture trouble in R (frame time, WebGL path) is an (agy) follow-up, not a blocker for the editor.
