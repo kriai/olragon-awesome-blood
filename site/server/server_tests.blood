@@ -19,3 +19,39 @@ test "the Blood version on /how is the workspace's toolchain" {
         assert workspace.contains("toolchain: \"${BLOOD_VERSION}\"")
     }
 }
+
+priv fn how_html(media: bool) -> str {
+    let settings = Settings { assets_dir: "", media_dir: "", version: "v", entry_count: 0u64 }
+    provide { Site.Fixed(settings) } { how_page(model.Figures {}, media) }
+}
+
+test "/how says nothing about pictures before the media job has run" {
+    let page = how_html(false)
+    assert page.contains(">entries.json<")
+    assert !page.contains("media job")
+    assert !page.contains("headless browser")
+    assert !page.contains("Screenshots")
+    assert !page.contains("entries.json and media")
+}
+
+test "/how shows the job and its browser once there is a manifest" {
+    let page = how_html(true)
+    assert page.contains("entries.json and media")
+    assert page.contains(">media job<")
+    assert page.contains(">our own headless browser<")
+    assert page.contains("Screenshots")
+    assert page.contains("https://bloodbrowser.context.dev")
+}
+
+test "a list with no manifest has no media line and no picture" {
+    let list = catalog.Catalog {
+        sections: [catalog.Section { id: "s", title: "S" }],
+        entries: [catalog.Entry { repo: "o/r", section: "s", desc: "d" }],
+    }
+    let icons = Icons { globe: "", github: "", x: "" }
+    let page = render_list(list, icons, manifest.Manifest {})
+    assert page.contains("thumb letter")
+    assert !page.contains("media-line")
+    assert !page.contains("/media/")
+    assert !page.contains("<dialog")
+}

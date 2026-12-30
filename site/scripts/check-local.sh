@@ -60,7 +60,12 @@ echo "ok /vitals has the trace and the fixture visitors"
 
 curl -s "$BASE/how" >"$TMP/how.html"
 grep -q 'Requests since start' "$TMP/how.html" || fail "no live numbers on /how"
-grep -q 'https://bloodbrowser.context.dev' "$TMP/how.html" || fail "no screenshot engine piece on /how"
+# The screenshot engine is on /how only where the media job has run.
+if [ -f "${MEDIA_DIR:-$PWD/.media-local}/manifest.json" ]; then
+  grep -q 'https://bloodbrowser.context.dev' "$TMP/how.html" || fail "no screenshot engine piece on /how"
+else
+  ! grep -q 'media job\|headless browser' "$TMP/how.html" || fail "/how claims a media job that has not run"
+fi
 grep -q 'href="/how"' "$TMP/home.html" || fail "/ does not link /how"
 echo "ok /how has the numbers and the pieces"
 

@@ -4,6 +4,8 @@ namespace awesome_blood.server
 
 pub shareable service Listing {
     fn html() -> str
+    /// Whether the media job has written a manifest on this machine.
+    fn has_media() -> bool
     /// Draws the list again when the manifest has changed.
     fn refresh()
 }
@@ -35,6 +37,11 @@ pub layer Listing.Cached(
 ): Listing needs { std.sys.Fs } {
     fn html() -> str {
         drawn.with { mut d => d.html.clone() }
+    }
+
+    fn has_media() -> bool {
+        let changed = drawn.with { mut d => d.changed_ns }
+        changed > 0i64
     }
 
     fn refresh() {

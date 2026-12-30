@@ -17,10 +17,15 @@ priv fn label(x: u64, y: u64, class: str, text: str) -> str {
     "<text class=\"${class}\" x=\"${x}\" y=\"${y}\">${text}</text>"
 }
 
-priv const ALT: str = "You reach an edge over HTTPS, the edge reaches one Blood binary, which reads the machine, its data files and vApp Analytics, and sends a reading back to your page every second. Once a day a media job takes screenshots with a headless browser."
+/// Everything about pictures is said only once the media job has written its manifest on this
+/// machine: the page does not claim what is not running.
+priv fn alt(media: bool) -> str {
+    let core = "You reach an edge over HTTPS, the edge reaches one Blood binary, which reads the machine, its data files and vApp Analytics, and sends a reading back to your page every second."
+    if media { "${core} Once a day a media job takes screenshots with a headless browser." } else { core.clone() }
+}
 
-priv fn svg(class: str, view: str, body: str) -> str {
-    "<svg class=\"diagram ${class}\" viewBox=\"${view}\" role=\"img\" aria-label=\"${ALT}\">${body}</svg>"
+priv fn svg(class: str, view: str, media: bool, body: str) -> str {
+    "<svg class=\"diagram ${class}\" viewBox=\"${view}\" role=\"img\" aria-label=\"${alt(media)}\">${body}</svg>"
 }
 
 priv fn joined(parts: [str]) -> str {
@@ -29,16 +34,15 @@ priv fn joined(parts: [str]) -> str {
     out
 }
 
-priv fn wide(binary: str) -> str {
+priv fn wide(binary: str, media: bool) -> str {
+    let data = if media { "entries.json and media" } else { "entries.json" }
     let body = [
         box(10u64, 70u64, 130u64, 60u64, "box", "you", ""),
         box(230u64, 70u64, 130u64, 60u64, "box", "edge", ""),
         box(450u64, 45u64, 240u64, 140u64, "box main", "awesome-blood", binary),
         box(790u64, 20u64, 240u64, 44u64, "box", "/proc and /sys", ""),
         box(790u64, 92u64, 240u64, 44u64, "box", "vApp Analytics", ""),
-        box(790u64, 164u64, 240u64, 44u64, "box", "entries.json and media", ""),
-        box(450u64, 270u64, 240u64, 56u64, "box", "media job", "once a day"),
-        box(750u64, 270u64, 280u64, 56u64, "box", "our own headless browser", "(Zig on V8)"),
+        box(790u64, 164u64, 240u64, 44u64, "box", data, ""),
         wire("M140 100H230", 230u64, 100u64),
         wire("M360 100H450", 450u64, 100u64),
         label(185u64, 90u64, "edge-label", "https"),
@@ -50,23 +54,27 @@ priv fn wide(binary: str) -> str {
         wire("M450 160H75V130", 75u64, 130u64),
         label(265u64, 180u64, "edge-label", "a reading every second, server-sent events"),
         label(75u64, 52u64, "edge-label", "island.wasm draws"),
-        wire("M690 298H750", 750u64, 298u64),
-        wire("M570 270V245H910V208", 910u64, 208u64),
         "<circle class=\"beat-x\" cx=\"450\" cy=\"160\" r=\"5\"/>",
     ]
-    svg("wide", "0 0 1040 340", joined(body))
+    let picture = [
+        box(450u64, 270u64, 240u64, 56u64, "box", "media job", "once a day"),
+        box(750u64, 270u64, 280u64, 56u64, "box", "our own headless browser", "(Zig on V8)"),
+        wire("M690 298H750", 750u64, 298u64),
+        wire("M570 270V245H910V208", 910u64, 208u64),
+    ]
+    if media { return svg("wide", "0 0 1040 340", media, "${joined(body)}${joined(picture)}") }
+    svg("wide", "0 0 1040 220", media, joined(body))
 }
 
-priv fn tall(binary: str) -> str {
+priv fn tall(binary: str, media: bool) -> str {
+    let data = if media { "entries.json and media" } else { "entries.json" }
     let body = [
         box(90u64, 10u64, 180u64, 50u64, "box", "you", ""),
         box(90u64, 100u64, 180u64, 50u64, "box", "edge", ""),
         box(60u64, 195u64, 240u64, 90u64, "box main", "awesome-blood", binary),
         box(80u64, 320u64, 260u64, 40u64, "box", "/proc and /sys", ""),
         box(80u64, 370u64, 260u64, 40u64, "box", "vApp Analytics", ""),
-        box(80u64, 420u64, 260u64, 40u64, "box", "entries.json and media", ""),
-        box(80u64, 500u64, 260u64, 50u64, "box", "media job", "once a day"),
-        box(80u64, 590u64, 260u64, 50u64, "box", "our own headless browser", "(Zig on V8)"),
+        box(80u64, 420u64, 260u64, 40u64, "box", data, ""),
         wire("M180 60V100", 180u64, 100u64),
         wire("M180 150V195", 180u64, 195u64),
         label(208u64, 85u64, "edge-label", "https"),
@@ -76,11 +84,16 @@ priv fn tall(binary: str) -> str {
         wire("M50 390V440H80", 80u64, 440u64),
         wire("M60 215H20V35H90", 90u64, 35u64),
         label(14u64, 125u64, "edge-label up", "every second"),
-        wire("M180 550V590", 180u64, 590u64),
-        wire("M340 525H352V440H340", 340u64, 440u64),
         "<circle class=\"beat-y\" cx=\"20\" cy=\"215\" r=\"5\"/>",
     ]
-    svg("tall", "0 0 360 650", joined(body))
+    let picture = [
+        box(80u64, 500u64, 260u64, 50u64, "box", "media job", "once a day"),
+        box(80u64, 590u64, 260u64, 50u64, "box", "our own headless browser", "(Zig on V8)"),
+        wire("M180 550V590", 180u64, 590u64),
+        wire("M340 525H352V440H340", 340u64, 440u64),
+    ]
+    if media { return svg("tall", "0 0 360 650", media, "${joined(body)}${joined(picture)}") }
+    svg("tall", "0 0 360 470", media, joined(body))
 }
 
 priv fn piece(mut v: web.View<web.Empty>, term: str, text: str) {
@@ -135,7 +148,7 @@ priv fn screenshots(mut v: web.View<web.Empty>) {
     }
 }
 
-priv fn pieces(mut v: web.View<web.Empty>) {
+priv fn pieces(media: bool, mut v: web.View<web.Empty>) {
     v.el("dl", class: "pieces") { v =>
         piece(mut v, "Blood", "The language the whole server is written in, compiled to one native binary.")
         piece(mut v, "blood-web", "Pages in tiers: tier 0 is plain HTML with no script, tier 1 adds a tiny script for taps, and tier 2 adds a WebAssembly island for what moves.")
@@ -143,26 +156,28 @@ priv fn pieces(mut v: web.View<web.Empty>) {
         piece(mut v, "Server-sent events", "One open connection on which the server pushes a reading every second.")
         piece(mut v, "/proc readers", "Processor, memory, disk and network are read from the Linux files that hold them.")
         piece(mut v, "vApp Analytics", "Visitor totals, fetched every 30 seconds with a read-only key.")
-        piece(mut v, "The media job", "A second Blood program that collects the pictures and videos of every project once a day.")
-        screenshots(mut v)
+        if media {
+            piece(mut v, "The media job", "A second Blood program that collects the pictures and videos of every project once a day.")
+            screenshots(mut v)
+        }
         piece(mut v, "The machine", "A small Debian 13 virtual machine with one processor.")
     }
 }
 
-priv fn how_body(f: model.Figures, wasm: str, mut v: web.View<web.Empty>) {
+priv fn how_body(f: model.Figures, media: bool, wasm: str, mut v: web.View<web.Empty>) {
     let binary = if f.binary == 0u64 { "one binary" } else { "one binary, ${ui.bytes(f.binary)}" }
     v.main_el(class: "how") { v =>
         v.p(class: "back") { v => v.link("/") { v => v.text("Awesome Blood") } }
         v.h1 { v => v.text("HOW") }
         v.p(class: "lead") { v => v.text("One Blood binary serves every page you see here, and reads the machine it runs on.") }
-        v.html(web.Html.trusted("${wide(binary)}${tall(binary)}"))
+        v.html(web.Html.trusted("${wide(binary, media)}${tall(binary, media)}"))
         v.section(class: "block") { v =>
             v.h2 { v => v.text("The numbers, live") }
             v.island(web.Part.with(ui.figures_part(), f.clone()), src: wasm)
         }
         v.section(class: "block") { v =>
             v.h2 { v => v.text("The pieces") }
-            pieces(mut v)
+            pieces(media, mut v)
         }
         v.section(class: "block") { v =>
             v.h2 { v => v.text("What it does not use") }
@@ -178,7 +193,7 @@ priv fn how_body(f: model.Figures, wasm: str, mut v: web.View<web.Empty>) {
     footer(mut v)
 }
 
-pub fn how_page(f: model.Figures) -> str needs { Site } {
+pub fn how_page(f: model.Figures, media: bool) -> str needs { Site } {
     let version = Site.version()
     let wasm = asset_url(version, "island.wasm")
     let meta = PageMeta {
@@ -186,5 +201,5 @@ pub fn how_page(f: model.Figures) -> str needs { Site } {
         description: "One Blood binary serves this site and reads the machine it runs on: the request path, its live numbers and its pieces.",
         path: "/how",
     }
-    document(version, meta) { v => how_body(f, wasm, mut v) }
+    document(version, meta) { v => how_body(f, media, wasm, mut v) }
 }
