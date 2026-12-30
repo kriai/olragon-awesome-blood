@@ -1,0 +1,145 @@
+{
+  "sections": [
+    {
+      "id": "language",
+      "title": "Language",
+      "intro": "The compiler, the standard library and the official site."
+    },
+    {
+      "id": "editor",
+      "title": "Editor support",
+      "intro": ""
+    },
+    {
+      "id": "build",
+      "title": "Build and packaging",
+      "intro": ""
+    },
+    {
+      "id": "web",
+      "title": "Web",
+      "intro": ""
+    },
+    {
+      "id": "apps",
+      "title": "Apps by Anomaly",
+      "intro": ""
+    },
+    {
+      "id": "bench",
+      "title": "Benchmarks and tracking",
+      "intro": ""
+    },
+    {
+      "id": "browsers",
+      "title": "Community: browsers",
+      "intro": "Two browsers with their own engines, both written in Blood."
+    },
+    {
+      "id": "community",
+      "title": "Community: apps",
+      "intro": ""
+    },
+    {
+      "id": "related",
+      "title": "Related",
+      "intro": "Not written in Blood, but part of the same stack."
+    }
+  ],
+  "entries": [
+    {
+      "section": "language",
+      "repo": "anomalyco/blood",
+      "site": "https://blood-lang.org",
+      "desc": "A stupidly fast language for building anything. Native and WASM, ownership without a GC or lifetimes, typed effects, built-in property tests and model checking."
+    },
+    {
+      "section": "editor",
+      "repo": "anomalyco/tree-sitter-blood",
+      "desc": "Tree-sitter grammar for Blood (generated parser mirror)."
+    },
+    {
+      "section": "editor",
+      "repo": "anomalyco/blood-textmate",
+      "desc": "TextMate grammar (`source.blood`) for syntax highlighting."
+    },
+    {
+      "section": "build",
+      "repo": "anomalyco/thorn",
+      "desc": "Package manager and build system with JavaScript recipes, written in Blood."
+    },
+    {
+      "section": "build",
+      "repo": "anomalyco/thorn-packages",
+      "desc": "The default package registry for thorn."
+    },
+    {
+      "section": "build",
+      "repo": "anomalyco/casket",
+      "desc": "Native build isolation for Linux and macOS, no daemon. Written in Blood."
+    },
+    {
+      "section": "build",
+      "repo": "anomalyco/bpack",
+      "desc": "Build Linux OCI images from Dockerfiles without Docker, BuildKit or a daemon. Written in Blood."
+    },
+    {
+      "section": "web",
+      "repo": "anomalyco/blood-web",
+      "desc": "Unified web framework: SSG, SSR, streaming, islands, live and SPA."
+    },
+    {
+      "section": "apps",
+      "repo": "anomalyco/switchblade",
+      "site": "https://anoma.ly/switchblade/",
+      "desc": "Native keyboard launcher for macOS, Windows and Linux."
+    },
+    {
+      "section": "apps",
+      "repo": "anomalyco/bloodshot",
+      "desc": "A code-first film studio."
+    },
+    {
+      "section": "apps",
+      "repo": "anomalyco/blood-discord-bot",
+      "desc": "Zero-dependency Discord REST API v10 MCP server."
+    },
+    {
+      "section": "bench",
+      "repo": "anomalyco/blood-benchmarks",
+      "desc": "Reproducible, zero-unsafe benchmarks against Rust, C, C++, Go and Zig."
+    },
+    {
+      "section": "bench",
+      "repo": "anomalyco/blood-watch",
+      "site": "https://blood-watch.kit-langton.workers.dev",
+      "desc": "Tracks public Blood repositories on GitHub. Written in Blood."
+    },
+    {
+      "section": "browsers",
+      "repo": "context-dot-dev/blood-browser",
+      "name": "Blood Browser",
+      "site": "https://bloodbrowser.context.dev",
+      "desc": "A headless browser in one 26 MB file for scraping and automation. HTML, Markdown, screenshots, Playwright, Puppeteer, Selenium and MCP."
+    },
+    {
+      "section": "browsers",
+      "repo": "G-man3207/Hemoglobin",
+      "name": "Hemoglobin",
+      "site": "https://www.hemoglobin.io",
+      "desc": "A desktop browser built from scratch, with its own engine, built-in ad blocking and tabs you can share with AI agents. No Chromium, WebKit or Gecko."
+    },
+    {
+      "section": "community",
+      "repo": "Dafenxz0/blooddesk",
+      "name": "BloodDesk",
+      "desc": "Remote desktop in a ~1.4 MB binary. Browser, desktop and Android viewers, H.265/HDR10 GPU encode, its own WebRTC stack."
+    },
+    {
+      "section": "related",
+      "repo": "anomalyco/rune",
+      "name": "Rune",
+      "desc": "GPU-drawn native UI framework (Rust). A Blood `ui` package is set to become \"blood rune\"."
+    }
+  ]
+}
