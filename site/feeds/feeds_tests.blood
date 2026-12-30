@@ -1,0 +1,99 @@
+namespace feeds
+
+priv const O: str = "https://list.test"
+
+priv fn sample() -> Source {
+    let c = catalog.Catalog {
+        sections: [catalog.Section { id: "web", title: "Web" }, catalog.Section { id: "empty", title: "Empty" }],
+        entries: [
+            catalog.Entry { section: "web", repo: "Ann/Web.Kit", desc: "A <kit> & more" },
+            catalog.Entry { section: "web", repo: "bo/mono", path: "apps/grep", desc: "grep" },
+        ],
+    }
+    Source {
+        catalog: c,
+        changes: [
+            Day { day: "2026-12-30", added: [Ref { repo: "bo/mono", path: "apps/grep", name: "grep" }], removed: [Ref { repo: "cy/<old>", name: "old" }] },
+            Day { day: "2026-12-05", added: [Ref { repo: "Ann/Web.Kit" }] },
+        ],
+        signals: model.Signals {
+            checked: "2026-12-30T06:00:12Z",
+            repos: [model.Signal { repo: "bo/mono", stars: 7u64, archived: true }],
+        },
+    }
+}
+
+priv fn at(s: str) -> std.time.Timestamp fails { std.Malformed } {
+    std.time.parse_rfc3339(s)?
+}
+
+test "a row id is owner, repository and path" {
+    assert slug("Ann/Web.Kit", "") == "ann-web-kit"
+    assert slug("bo/mono", "apps/grep") == "bo-mono-apps-grep"
+}
+
+test "the checked line counts UTC days" {
+    let checked = "2026-12-30T06:00:12Z"
+    assert checked_line(checked, at("2026-12-30T23:59:00Z")?) == .Some("Checked today at 06:00 UTC")
+    assert checked_line(checked, at("2026-12-31T00:01:00Z")?) == .Some("Checked 1 day ago")
+    assert checked_line(checked, at("2027-01-01T12:00:00Z")?) == .Some("Checked 2 days ago")
+    assert checked_line("", at("2026-12-30T07:00:00Z")?) is .None
+    assert checked_line("yesterday", at("2026-12-30T07:00:00Z")?) is .None
+}
+
+test "dates are written out" {
+    assert long_date("2026-12-05") == "5 December 2026"
+    assert long_date("soon") == "soon"
+}
+
+test "the changes page groups by day and names what is archived" {
+    let page = changes_html(sample())
+    assert page.contains("30 December 2026")
+    assert page.contains("href=\"/#bo-mono-apps-grep\"")
+    assert page.contains("https://github.com/cy/&lt;old&gt;")
+    assert page.contains("Archived on GitHub")
+    let none = changes_html(Source { catalog: sample().catalog })
+    assert !none.contains("Archived on GitHub")
+    assert !none.contains("Added")
+}
+
+test "the feed has one entry per day, with absolute, escaped addresses" {
+    let feed = atom(sample(), O)
+    assert feed.split("<entry>").len() == 3u64
+    assert feed.contains("<title>1 added, 1 removed on 30 December 2026</title>")
+    assert feed.contains("<updated>2026-12-30T00:00:00Z</updated>")
+    assert feed.contains("https://list.test/#bo-mono-apps-grep")
+    assert !feed.contains("<old>")
+    assert atom(Source { catalog: sample().catalog }, O).contains("<updated>1970-01-01T00:00:00Z</updated>")
+}
+
+test "index.json joins the signal by repository" {
+    let text = index_json(sample(), O)
+    let got: Result<Index, std.json.Bad> = try { std.json.decode<Index>(text)? }
+    let .Some(index) = got.ok() else {
+        assert false
+        return
+    }
+    assert index.checked == "2026-12-30T06:00:12Z"
+    assert index.entries.len() == 2u64
+    assert index.entries[0u64].signal is .None
+    assert index.entries[1u64].url == "https://list.test/#bo-mono-apps-grep"
+    if index.entries[1u64].signal is .Some(s) { assert s.stars == 7u64 } else { assert false }
+}
+
+test "llms.txt counts the sections that have entries" {
+    let text = llms_txt(sample(), O, "https://readme.test")
+    assert text.contains("A list of 2 projects")
+    assert text.contains("- [Web](https://list.test/#web): 2")
+    assert !text.contains("[Empty]")
+    assert text.contains("https://list.test/index.json")
+}
+
+test "changes.json decodes" {
+    let got: Result<Vec<Day>, std.json.Bad> = try { parse_changes("[{\"day\":\"2026-12-30\",\"added\":[{\"repo\":\"a/b\",\"path\":\"\",\"name\":\"b\"}],\"removed\":[]}]")? }
+    let .Some(days) = got.ok() else {
+        assert false
+        return
+    }
+    assert days[0u64].added[0u64].repo == "a/b"
+}

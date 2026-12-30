@@ -1,0 +1,76 @@
+/// /index.json and /llms.txt: the list for programs and for language models.
+namespace feeds
+
+@derive(std.Json)
+pub struct IndexEntry {
+    pub section: str
+    pub name: str
+    pub repo: str
+    pub path: str = ""
+    pub desc: str
+    pub site: str = ""
+    pub x: str = ""
+    pub github: str
+    /// The entry's row on the home page.
+    pub url: str
+    /// `null` until the daily job has read the repository.
+    pub signal: Option<model.Signal> = .None
+}
+
+@derive(std.Json)
+pub struct Index {
+    pub checked: str
+    pub sections: Vec<catalog.Section>
+    pub entries: Vec<IndexEntry>
+}
+
+priv fn signal_of(s: model.Signals, repo: str) -> Option<model.Signal> {
+    for i in 0..s.repos.len() {
+        if s.repos[i].repo == repo { return .Some(s.repos[i].clone()) }
+    }
+    .None
+}
+
+priv fn index_entry(e: catalog.Entry, signals: model.Signals, origin: str) -> IndexEntry {
+    IndexEntry {
+        section: e.section.clone(),
+        name: catalog.entry_name(e),
+        repo: e.repo.clone(),
+        path: e.path.clone(),
+        desc: e.desc.clone(),
+        site: e.site.clone(),
+        x: e.x.clone(),
+        github: catalog.github_url(e),
+        url: "${origin}/#${anchor(e)}",
+        signal: signal_of(signals, e.repo),
+    }
+}
+
+pub fn index_json(src: Source, origin: str) -> str {
+    let entries: Vec<IndexEntry> = []
+    for i in 0..src.catalog.entries.len() {
+        entries.push(index_entry(src.catalog.entries[i], src.signals, origin))
+    }
+    std.json.encode(Index {
+        checked: src.signals.checked.clone(),
+        sections: src.catalog.sections.clone(),
+        entries: move entries,
+    })
+}
+
+pub fn llms_txt(src: Source, origin: str, readme: str) -> str {
+    let out = ""
+    out.push("# Awesome Blood\n\n")
+    out.push("> A list of ${src.catalog.entries.len()} projects written in the Blood programming language, or made for it, with their sites and repositories.\n\n")
+    out.push("## Sections\n\n")
+    for i in 0..src.catalog.sections.len() {
+        let s = src.catalog.sections[i]
+        let n = catalog.section_count(src.catalog, s.id)
+        if n > 0u64 { out.push("- [${s.title}](${origin}/#${s.id}): ${n}\n") }
+    }
+    out.push("\n## Data\n\n")
+    out.push("- [index.json](${origin}/index.json): every entry, with stars, last push, license and Blood share where read\n")
+    out.push("- [README](${readme}): the list as Markdown\n")
+    out.push("- [feed.xml](${origin}/feed.xml): what joined and left, as an Atom feed\n")
+    out
+}
