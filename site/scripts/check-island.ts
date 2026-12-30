@@ -20,7 +20,7 @@ for (const path of ["/", "/vitals"]) {
   })`).then((s) => JSON.parse(s as string));
   await Bun.sleep(1500);
   const before = await read();
-  await Bun.sleep(3000);
+  await Bun.sleep(4500);
   const after = await read();
   const ok = after.hydrated === "1" && before.points !== after.points && before.lines === after.lines && errors.length === 0;
   console.log(`${ok ? "ok" : "FAIL"} ${path}: hydrated=${after.hydrated} moved=${before.points !== after.points} polylines=${before.lines}->${after.lines} errors=${errors.length}`);
@@ -39,7 +39,7 @@ for (const path of ["/", "/vitals"]) {
   const read = () => view.evaluate(`document.querySelector("[data-bw-island]")?.textContent`) as Promise<string>;
   await Bun.sleep(1500);
   const before = await read();
-  await Bun.sleep(3000);
+  await Bun.sleep(4500);
   const changed = before !== (await read());
   console.log(`${changed && errors.length === 0 ? "ok" : "FAIL"} /how: numbers moved=${changed} errors=${errors.length}`);
   for (const e of errors) console.log("  " + e);

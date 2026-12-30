@@ -16,6 +16,8 @@ priv const R_CHANGES: u32 = 111u32
 priv const R_FEED: u32 = 112u32
 priv const R_INDEX: u32 = 113u32
 priv const R_LLMS: u32 = 114u32
+priv const R_UPDATE: u32 = 115u32
+priv const R_FIGURES: u32 = 116u32
 priv const R_SCAN: u32 = 130u32
 priv const R_BODY: u32 = 131u32
 priv const R_BODY_EDITOR: u32 = 132u32
@@ -53,6 +55,16 @@ priv fn sitemap(config: siteconf.Config) -> str {
     let vitals = if config.instrument == "vitals" { "<url><loc>${origin}/vitals</loc></url>" } else { "" }
     let scan = if config.scan is .Some(_) { "<url><loc>${origin}/scan</loc></url>" } else { "" }
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>${origin}/</loc></url>${vitals}<url><loc>${origin}/how</loc></url><url><loc>${origin}/changes</loc></url>${scan}</urlset>\n"
+}
+
+/// The number in `after=N`; 0, which asks for everything, when there is none.
+pub fn after_of(query: str) -> u64 {
+    let parts = query.split("&")
+    for i in 0..parts.len() {
+        let pair = parts[i].split("=")
+        if pair.len() == 2u64 && pair[0u64] == "after" { return std.num.parse_u64(pair[1u64].clone()) ?? 0u64 }
+    }
+    0u64
 }
 
 priv fn not_found(req: http.Request) -> http.Response needs { Site } {
@@ -102,6 +114,8 @@ pub layer Routes: http.Exchange needs {
         b.add(.Get, "/scan", R_SCAN)?
         b.add_stream(.Get, "/events", R_EVENTS)?
         b.add(.Get, "/live.json", R_LIVE)?
+        b.add(.Get, ui.VITALS_URL, R_UPDATE)?
+        b.add(.Get, ui.FIGURES_URL, R_FIGURES)?
         b.add(.Get, "/healthz", R_HEALTH)?
         b.add(.Get, "/robots.txt", R_ROBOTS)?
         b.add(.Get, "/sitemap.xml", R_SITEMAP)?
@@ -117,7 +131,8 @@ pub layer Routes: http.Exchange needs {
     }
 
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
-        Figures.count_request()
+        // An open page asks every few seconds; counting that would drown the requests /how shows.
+        if meta.route_id != R_UPDATE && meta.route_id != R_FIGURES { Figures.count_request() }
         if http.unmatched_response(req) is .Some(r) {
             if r.status == 404u16 { return .Reply(not_found(req)) }
             return .Reply(move r)
@@ -151,6 +166,13 @@ pub layer Routes: http.Exchange needs {
         }
         if id == R_LIVE {
             return .Reply(plain(std.json.encode(current()), "application/json; charset=utf-8", "no-store"))
+        }
+        if id == R_UPDATE {
+            let update = History.since(after_of(std.text.from_utf8_lossy(req.query())), visitors.Visitors.stats())
+            return .Reply(plain(std.json.encode(update), "application/json; charset=utf-8", "no-store"))
+        }
+        if id == R_FIGURES {
+            return .Reply(plain(std.json.encode(Figures.read()), "application/json; charset=utf-8", "no-store"))
         }
         if id == R_HEALTH { return .Reply(plain("ok", "text/plain; charset=utf-8", "no-store")) }
         if id == R_ROBOTS { return .Reply(plain(robots(siteconf.origin(Site.config())), "text/plain; charset=utf-8", "public, max-age=3600")) }

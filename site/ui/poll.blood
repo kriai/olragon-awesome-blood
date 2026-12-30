@@ -1,0 +1,71 @@
+/// How an island stays current: it asks, waits for the answer, waits a little and asks again. It
+/// holds no connection in between, so any number of tabs can be open.
+namespace ui
+
+priv const POLL_KEY: str = "poll"
+priv const EVERY_S: u64 = 3u64
+priv const SLOWEST_S: u64 = 30u64
+/// A request that has not answered by now is given up.
+priv const GIVE_UP_S: u64 = 15u64
+
+pub enum Msg {
+    /// The wait is over.
+    Due
+    /// The answer's body, or `.None` when the request failed.
+    Got(Option<str>)
+    /// No answer in time.
+    Lost
+}
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub struct Poll {
+    /// Counts the tries. A timer is armed once per key, so each wait has its own.
+    pub round: u64 = 0u64
+    pub asking: bool = false
+    pub fails: u64 = 0u64
+}
+
+/// Seconds before the next try: 3, then 6, 12 and 30 at most while requests keep failing.
+pub fn wait_seconds(fails: u64) -> u64 {
+    if fails <= 1u64 { EVERY_S } else if fails == 2u64 { 2u64 * EVERY_S } else if fails == 3u64 { 4u64 * EVERY_S } else { SLOWEST_S }
+}
+
+pub fn settle(mut poll: Poll, good: bool) {
+    poll.asking = false
+    poll.round += 1u64
+    poll.fails = if good { 0u64 } else { poll.fails + 1u64 }
+}
+
+/// Call from `draw`: declares the one timer that is running and takes the answer.
+priv fn keep_polling(poll: Poll, mut v: web.View<Msg>) {
+    v.on_fetch(POLL_KEY) { move answer =>
+        match move answer {
+            .Ok(reply) => .Got(.Some(reply.text())),
+            .Err(_) => .Got(.None),
+        }
+    }
+    if poll.asking {
+        v.after("lost-${poll.round}", std.time.seconds(GIVE_UP_S.to_i64()), .Lost)
+    } else {
+        v.after("due-${poll.round}", std.time.seconds(wait_seconds(poll.fails).to_i64()), .Due)
+    }
+}
+
+/// Moves the loop on. Returns the body of an answer; the caller then says whether it was good.
+priv fn step(mut poll: Poll, move msg: Msg, url: str, mut cmds: web.Cmds<Msg>) -> Option<str> {
+    match move msg {
+        .Due => {
+            poll.asking = true
+            cmds.fetch(POLL_KEY, url)
+        }
+        .Got(body) => {
+            if body is .Some(text) { return .Some(text.clone()) }
+            settle(mut poll, false)
+        }
+        .Lost => {
+            cmds.abort(POLL_KEY)
+            settle(mut poll, false)
+        }
+    }
+    .None
+}

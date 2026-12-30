@@ -1,0 +1,15 @@
+namespace ui
+
+test "a failing poll backs off to 30 seconds and recovers" {
+    let poll = Poll {}
+    let waits: Vec<u64> = []
+    for _ in 0..6u64 {
+        waits.push(wait_seconds(poll.fails))
+        settle(mut poll, false)
+    }
+    let expected: Vec<u64> = [3u64, 3u64, 6u64, 12u64, 30u64, 30u64]
+    assert waits == expected
+    settle(mut poll, true)
+    assert wait_seconds(poll.fails) == 3u64
+    assert poll.round == 7u64
+}

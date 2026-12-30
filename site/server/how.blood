@@ -59,7 +59,7 @@ priv fn wide(site: str, binary: str, media: bool, said: str, counted: bool, engi
         wire("M690 160H740V186H790", 790u64, 186u64),
         when(counted, label(740u64, 108u64, "edge-label", "30 s")),
         wire("M450 160H75V130", 75u64, 130u64),
-        label(265u64, 180u64, "edge-label", "a reading every second, server-sent events"),
+        label(265u64, 180u64, "edge-label", "the newest readings, every 3 seconds"),
         label(75u64, 52u64, "edge-label", "island.wasm draws"),
         "<circle class=\"beat-x\" cx=\"450\" cy=\"160\" r=\"5\"/>",
     ]
@@ -166,7 +166,7 @@ priv fn pieces(media: bool, counted: bool, engine: Option<siteconf.Engine>, mach
         piece(mut v, "Blood", "The language the whole server is written in, compiled to one native binary.")
         piece(mut v, "blood-web", "Pages in tiers: tier 0 is plain HTML with no script, tier 1 adds a tiny script for taps, and tier 2 adds a WebAssembly island for what moves.")
         piece(mut v, "The island", "The same drawing code as the server, built to WebAssembly, so the page you got keeps drawing in your browser.")
-        piece(mut v, "Server-sent events", "One open connection on which the server pushes a reading every second.")
+        piece(mut v, "Polling", "Every 3 seconds an open page asks for the readings it has not seen yet, and holds no connection in between.")
         piece(mut v, "/proc readers", "Processor, memory, disk and network are read from the Linux files that hold them.")
         if counted { piece(mut v, "vApp Analytics", "Visitor totals, fetched every 30 seconds with a read-only key.") }
         if media {

@@ -4,15 +4,39 @@ namespace awesome_blood.server
 pub shareable service History {
     fn add(sample: model.Sample)
     fn snapshot() -> model.Snapshot
+    /// The readings an asker that has them up to `after` is missing, with these visitor totals.
+    fn since(after: u64, visits: Option<model.Visits>) -> model.Update
 }
 
-pub layer History.Memory(move state: std.sync.Mutex<model.Snapshot>): History {
+/// The picture, and the whole readings behind its last points.
+pub struct Kept {
+    pub snap: model.Snapshot = model.Snapshot {}
+    pub recent: Vec<model.Sample> = []
+}
+
+pub layer History.Memory(move state: std.sync.Mutex<Kept>): History {
     fn add(sample: model.Sample) {
-        state.with { mut s => model.advance(mut s, sample.clone()) }
+        state.with { mut k =>
+            model.advance(mut k.snap, sample.clone())
+            k.recent.push(sample.clone())
+            let n = k.recent.len()
+            if n > model.RING {
+                let kept = k.recent.slice(n - model.RING, n)
+                k.recent = move kept
+            }
+        }
     }
 
     fn snapshot() -> model.Snapshot {
-        state.with { mut s => s.clone() }
+        state.with { mut k => k.snap.clone() }
+    }
+
+    fn since(after: u64, visits: Option<model.Visits>) -> model.Update {
+        state.with { mut k =>
+            let snap = k.snap.clone()
+            snap.visits = visits.clone()
+            model.since(snap, k.recent.view_of(), after)
+        }
     }
 }
 
@@ -20,6 +44,7 @@ pub const TOPIC: str = "vitals"
 pub const TICK_MS: u64 = 1000u64
 
 /// Reads the machine once a second and sends the reading to every open `/events`.
+/// The pages themselves ask for it instead.
 pub layer Sampler: http.Ticker needs { vitals.Vitals, History, Figures, Listing, http.SseHub } {
     fn on_tick(now_ms: u64) -> http.TickAction {
         Listing.refresh()

@@ -8,6 +8,13 @@ test "HOST and PORT" {
     assert parse_listen("1.2.3", "80") is .None
 }
 
+test "after= in the query of /vitals.json" {
+    assert after_of("after=12") == 12u64
+    assert after_of("x=1&after=7") == 7u64
+    assert after_of("") == 0u64
+    assert after_of("after=nope") == 0u64
+}
+
 test "only the font sheet fetched for this list is put into the page" {
     provide { std.sys.Host } {
         let text = std.sys.Fs.read_text("../site.json") ?? ""

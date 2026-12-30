@@ -93,7 +93,7 @@ priv fn load(config: siteconf.Config, root: str, assets: str, media: str) -> Loa
 priv fn serve(listen: Listen, warmup: u64, api: Option<visitors.Api>) -> () needs {
     Site, Listing, FeedData, vitals.Vitals, visitors.Visitors, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.TlsRoots, std.tasks.Tasks
 } fails { std.sys.IoError, http.RouteConflict } {
-    let start: std.sync.Mutex<model.Snapshot> = std.sync.Mutex.new(model.Snapshot {})
+    let start: std.sync.Mutex<Kept> = std.sync.Mutex.new(Kept {})
     provide {
         History.Memory(move start),
         http.SseHub.Memory(.{}),

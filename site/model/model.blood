@@ -121,6 +121,49 @@ pub fn advance(mut snap: Snapshot, move now: Sample) {
     snap.beat += 1u64
 }
 
+/// What a poll of `/vitals.json` answers.
+@derive(Eq, Show, Default, std.Json, web.Wire)
+pub struct Update {
+    /// The number of the newest reading; the asker sends it back as `after`.
+    pub seq: u64 = 0u64
+    /// The whole picture, when the asker has none, is ahead of us, or is older than what is kept.
+    pub ring: Option<Snapshot> = .None
+    /// Otherwise the readings newer than `after`, oldest first.
+    pub samples: Vec<Sample> = []
+    pub visits: Option<Visits> = .None
+}
+
+/// The answer for an asker that has the readings up to `after`. `snap.beat` numbers the readings and
+/// `recent` holds the last of them, oldest first.
+pub fn since(snap: Snapshot, recent: [Sample], after: u64) -> Update {
+    let whole = after == 0u64 || after > snap.beat || snap.beat - after > recent.len()
+    let samples: Vec<Sample> = []
+    if !whole {
+        for i in (recent.len() - (snap.beat - after))..recent.len() { samples.push(recent[i].clone()) }
+    }
+    Update {
+        seq: snap.beat,
+        ring: if whole { .Some(snap.clone()) } else { .None },
+        samples,
+        visits: snap.visits.clone(),
+    }
+}
+
+/// Brings a picture up to date with one answer. New readings count as one redraw: `beat` moves by
+/// one, so the small animations restart, and `prev` is what was on screen before.
+pub fn catch_up(mut snap: Snapshot, move update: Update) {
+    if update.ring is .Some(whole) {
+        snap = whole.clone()
+    } else if !update.samples.is_empty() {
+        let beat = snap.beat
+        let shown = snap.now.clone()
+        for i in 0..update.samples.len() { advance(mut snap, update.samples[i].clone()) }
+        snap.prev = move shown
+        snap.beat = beat + 1u64
+    }
+    if update.visits is .Some(visits) { snap.visits = .Some(visits.clone()) }
+}
+
 /// What GitHub says about one entry's repository, read once a day by the signals job.
 /// Dates are UTC days as "YYYY-MM-DD"; an empty string means unknown.
 @derive(Eq, Show, Default, std.Json, web.Wire)

@@ -137,6 +137,11 @@ fi
 
 curl -s "$BASE/live.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert d["now"] and d["ring"]; print("ok /live.json, ring of", len(d["ring"]))' || fail "/live.json"
 
+curl -s "$BASE/vitals.json?after=0" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert d["ring"]["ring"] and d["seq"]; print(d["seq"])' >"$TMP/seq" || fail "/vitals.json?after=0"
+sleep 2
+curl -s "$BASE/vitals.json?after=$(cat "$TMP/seq")" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ring") is None and d["samples"]; print("ok /vitals.json, the ring and then", len(d["samples"]), "newer")' || fail "/vitals.json?after="
+curl -s "$BASE/figures.json" | python3 -I -c 'import json,sys; assert json.load(sys.stdin)["blood"]; print("ok /figures.json")' || fail "/figures.json"
+
 curl -s -N -m 3 "$BASE/events" >"$TMP/events.txt" || true
 n=$(grep -c '^event:' "$TMP/events.txt" || true)
 [ "$n" -ge 2 ] || fail "/events sent $n events in 3 s"
