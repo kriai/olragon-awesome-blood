@@ -1,0 +1,979 @@
+{
+ "checked": "2026-12-30T06:00:00Z",
+ "repos": [
+  {
+   "repo": "anomalyco/blood",
+   "stars": 5,
+   "pushed": "2026-12-30",
+   "created": "2025-08-17",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 310
+  },
+  {
+   "repo": "anomalyco/tree-sitter-blood",
+   "stars": 55,
+   "pushed": "2026-12-23",
+   "created": "2025-08-06",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 407
+  },
+  {
+   "repo": "anomalyco/blood-textmate",
+   "stars": 179,
+   "pushed": "2026-12-16",
+   "created": "2025-07-26",
+   "license": "",
+   "archived": false,
+   "blood_permille": 504
+  },
+  {
+   "repo": "anomalyco/thorn",
+   "stars": 377,
+   "pushed": "2026-12-09",
+   "created": "2025-07-15",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 601
+  },
+  {
+   "repo": "anomalyco/thorn-packages",
+   "stars": 649,
+   "pushed": "2026-12-02",
+   "created": "2025-07-04",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 698
+  },
+  {
+   "repo": "anomalyco/casket",
+   "stars": 995,
+   "pushed": "2026-11-25",
+   "created": "2025-06-23",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 795
+  },
+  {
+   "repo": "anomalyco/bpack",
+   "stars": 1415,
+   "pushed": "2026-11-18",
+   "created": "2025-06-12",
+   "license": "",
+   "archived": false,
+   "blood_permille": 892
+  },
+  {
+   "repo": "anomalyco/blood-web",
+   "stars": 1909,
+   "pushed": "2026-11-11",
+   "created": "2025-06-01",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 989
+  },
+  {
+   "repo": "anomalyco/switchblade",
+   "stars": 2477,
+   "pushed": "2026-11-04",
+   "created": "2025-05-21",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 85
+  },
+  {
+   "repo": "anomalyco/bloodshot",
+   "stars": 3119,
+   "pushed": "2026-10-28",
+   "created": "2025-05-10",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 182
+  },
+  {
+   "repo": "anomalyco/blood-discord-bot",
+   "stars": 3835,
+   "pushed": "2026-10-21",
+   "created": "2025-04-29",
+   "license": "",
+   "archived": false,
+   "blood_permille": 279
+  },
+  {
+   "repo": "anomalyco/blood-benchmarks",
+   "stars": 425,
+   "pushed": "2025-10-25",
+   "created": "2025-04-18",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 376
+  },
+  {
+   "repo": "anomalyco/blood-watch",
+   "stars": 1289,
+   "pushed": "2026-10-07",
+   "created": "2025-04-07",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 473
+  },
+  {
+   "repo": "MartinMikusat/2026-12-28-blood-vs-odin",
+   "stars": 2227,
+   "pushed": "2026-12-29",
+   "created": "2025-03-27",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 570
+  },
+  {
+   "repo": "context-dot-dev/blood-browser",
+   "stars": 3239,
+   "pushed": "2026-12-22",
+   "created": "2025-03-16",
+   "license": "",
+   "archived": false,
+   "blood_permille": 667
+  },
+  {
+   "repo": "G-man3207/Hemoglobin",
+   "stars": 125,
+   "pushed": "2026-12-15",
+   "created": "2025-03-05",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 764
+  },
+  {
+   "repo": "simonepelosi/pulse",
+   "stars": 1285,
+   "pushed": "2026-12-08",
+   "created": "2025-02-22",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 861
+  },
+  {
+   "repo": "zomlit/plasma-ui",
+   "stars": 2519,
+   "pushed": "2026-12-01",
+   "created": "2025-02-11",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 958
+  },
+  {
+   "repo": "mr-karan/blood-raft",
+   "stars": 3827,
+   "pushed": "2026-11-24",
+   "created": "2025-01-31",
+   "license": "",
+   "archived": false,
+   "blood_permille": 54
+  },
+  {
+   "repo": "NavidGhoreyshi/Fanglet",
+   "stars": 1009,
+   "pushed": "2026-11-17",
+   "created": "2025-01-20",
+   "license": "MPL-2.0",
+   "archived": true,
+   "blood_permille": 151
+  },
+  {
+   "repo": "blackgirlbytes/blood-lang-deepgram",
+   "stars": 2465,
+   "pushed": "2026-11-10",
+   "created": "2025-01-09",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 248
+  },
+  {
+   "repo": "Oighty/blevm",
+   "stars": 3995,
+   "pushed": "2026-11-03",
+   "created": "2024-12-29",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 345
+  },
+  {
+   "repo": "kllymx/firecrawl-blood",
+   "stars": 1399,
+   "pushed": "2026-10-27",
+   "created": "2024-12-18",
+   "license": "",
+   "archived": false,
+   "blood_permille": 442
+  },
+  {
+   "repo": "arxhr007/blood-bank",
+   "stars": 3077,
+   "pushed": "2026-10-20",
+   "created": "2024-12-07",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 539
+  },
+  {
+   "repo": "kumarrishav/bnpm",
+   "stars": 629,
+   "pushed": "2026-10-13",
+   "created": "2024-11-26",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 636
+  },
+  {
+   "repo": "rgodha24/baws",
+   "stars": 2455,
+   "pushed": "2026-10-06",
+   "created": "2024-11-15",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 733
+  },
+  {
+   "repo": "tobi/try-blood",
+   "stars": 155,
+   "pushed": "2026-12-28",
+   "created": "2024-11-04",
+   "license": "",
+   "archived": false,
+   "blood_permille": 830
+  },
+  {
+   "repo": "Zozi96/spoor",
+   "stars": 2129,
+   "pushed": "2026-12-21",
+   "created": "2024-10-24",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 927
+  },
+  {
+   "repo": "jackrdye/blood-mutants",
+   "stars": 4177,
+   "pushed": "2025-10-08",
+   "created": "2024-10-13",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 23
+  },
+  {
+   "repo": "nezirz/bloc",
+   "stars": 2099,
+   "pushed": "2026-12-07",
+   "created": "2024-10-02",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 120
+  },
+  {
+   "repo": "jasonulbright/wmic-blood",
+   "stars": 95,
+   "pushed": "2026-11-30",
+   "created": "2024-09-21",
+   "license": "",
+   "archived": false,
+   "blood_permille": 217
+  },
+  {
+   "repo": "TheLinuxITGuy/Toolbox",
+   "stars": 2365,
+   "pushed": "2026-11-23",
+   "created": "2024-09-10",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 314
+  },
+  {
+   "repo": "chrisedington/dsh-mirror-blood",
+   "stars": 509,
+   "pushed": "2026-11-16",
+   "created": "2024-08-30",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 411
+  },
+  {
+   "repo": "Maty910/hemogram",
+   "stars": 2927,
+   "pushed": "2026-11-09",
+   "created": "2024-08-19",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 508
+  },
+  {
+   "repo": "0xkernveil/BloodDB",
+   "stars": 1219,
+   "pushed": "2026-11-02",
+   "created": "2024-08-08",
+   "license": "",
+   "archived": false,
+   "blood_permille": 605
+  },
+  {
+   "repo": "ryogrid/SimpleDB_Blood",
+   "stars": 3785,
+   "pushed": "2026-10-26",
+   "created": "2024-07-28",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 702
+  },
+  {
+   "repo": "mtoranzo/blood-multisql",
+   "stars": 2225,
+   "pushed": "2026-10-19",
+   "created": "2024-07-17",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 799
+  },
+  {
+   "repo": "ItIsCuthNotCup/bloodbag",
+   "stars": 739,
+   "pushed": "2026-10-12",
+   "created": "2024-07-06",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 896
+  },
+  {
+   "repo": "GatienBoquet/vein",
+   "stars": 3527,
+   "pushed": "2026-10-05",
+   "created": "2024-06-25",
+   "license": "",
+   "archived": false,
+   "blood_permille": 993
+  },
+  {
+   "repo": "nanocodexyz/nanocode-blood",
+   "stars": 2189,
+   "pushed": "2026-12-27",
+   "created": "2024-06-14",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 89
+  },
+  {
+   "repo": "forktheseguys/blood-stt",
+   "stars": 925,
+   "pushed": "2026-12-20",
+   "created": "2024-06-03",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 186
+  },
+  {
+   "repo": "kasperjunge/bloodgpt",
+   "stars": 3935,
+   "pushed": "2026-12-13",
+   "created": "2024-05-23",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 283
+  },
+  {
+   "repo": "Dafenxz0/blooddesk",
+   "stars": 2819,
+   "pushed": "2026-12-06",
+   "created": "2024-05-12",
+   "license": "",
+   "archived": true,
+   "blood_permille": 380
+  },
+  {
+   "repo": "R44VC0RP/bleed",
+   "stars": 1777,
+   "pushed": "2026-11-29",
+   "created": "2024-05-01",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 477
+  },
+  {
+   "repo": "s-kris/transfuse",
+   "stars": 809,
+   "pushed": "2026-11-22",
+   "created": "2024-04-20",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 574
+  },
+  {
+   "repo": "ChloeVPin/Bloodcast",
+   "stars": 4115,
+   "pushed": "2025-09-21",
+   "created": "2024-04-09",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 671
+  },
+  {
+   "repo": "YAN-XBT/bloodtrail",
+   "stars": 3295,
+   "pushed": "2026-11-08",
+   "created": "2024-03-29",
+   "license": "",
+   "archived": false,
+   "blood_permille": 768
+  },
+  {
+   "repo": "gusquadri/bloodym",
+   "stars": 2549,
+   "pushed": "2026-11-01",
+   "created": "2024-03-18",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 865
+  },
+  {
+   "repo": "korefs/bloodrop",
+   "stars": 1877,
+   "pushed": "2026-10-25",
+   "created": "2024-03-07",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 962
+  },
+  {
+   "repo": "doganaydindev/bloodtls",
+   "stars": 1279,
+   "pushed": "2026-10-18",
+   "created": "2024-02-25",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 58
+  },
+  {
+   "repo": "threebdev/3Bloodicom",
+   "stars": 755,
+   "pushed": "2026-10-11",
+   "created": "2024-02-14",
+   "license": "",
+   "archived": false,
+   "blood_permille": 155
+  },
+  {
+   "repo": "alecharmon/smear",
+   "stars": 305,
+   "pushed": "2026-10-04",
+   "created": "2024-02-03",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 252
+  },
+  {
+   "repo": "maschad96/blood-studio",
+   "stars": 4129,
+   "pushed": "2026-12-26",
+   "created": "2024-01-23",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 349
+  },
+  {
+   "repo": "jonathanperis/fletch",
+   "stars": 3827,
+   "pushed": "2026-12-19",
+   "created": "2024-01-12",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 446
+  },
+  {
+   "repo": "96Ems/SANG",
+   "stars": 3599,
+   "pushed": "2026-12-12",
+   "created": "2024-01-01",
+   "license": "",
+   "archived": false,
+   "blood_permille": 543
+  },
+  {
+   "repo": "tuancookiez-hub/bone-engine",
+   "stars": 3445,
+   "pushed": "2026-12-05",
+   "created": "2023-12-21",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 640
+  },
+  {
+   "repo": "orderandchaos-mkII/deluge-blood",
+   "stars": 3365,
+   "pushed": "2026-11-28",
+   "created": "2023-12-10",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 737
+  },
+  {
+   "repo": "sacenox/droplets",
+   "stars": 3359,
+   "pushed": "2026-11-21",
+   "created": "2023-11-29",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 834
+  },
+  {
+   "repo": "johnnygreco/the-cavern",
+   "stars": 3427,
+   "pushed": "2026-11-14",
+   "created": "2023-11-18",
+   "license": "",
+   "archived": false,
+   "blood_permille": 931
+  },
+  {
+   "repo": "anomalyco/rune",
+   "stars": 3569,
+   "pushed": "2026-11-07",
+   "created": "2023-11-07",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 27
+  },
+  {
+   "repo": "hashgraph-online/awesome-blood",
+   "stars": 3785,
+   "pushed": "2026-10-31",
+   "created": "2023-10-27",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 124
+  },
+  {
+   "repo": "TechDev009/awesome-blood",
+   "stars": 4075,
+   "pushed": "2026-10-24",
+   "created": "2023-10-16",
+   "license": "Apache-2.0",
+   "archived": false,
+   "blood_permille": 221
+  },
+  {
+   "repo": "build-on-blood/awesome-blood",
+   "stars": 239,
+   "pushed": "2025-09-04",
+   "created": "2023-10-05",
+   "license": "",
+   "archived": false,
+   "blood_permille": 318
+  },
+  {
+   "repo": "build-on-blood/blood-agents",
+   "stars": 677,
+   "pushed": "2026-10-10",
+   "created": "2023-09-24",
+   "license": "MPL-2.0",
+   "archived": false,
+   "blood_permille": 415
+  },
+  {
+   "repo": "build-on-blood/ecosystem-watch",
+   "stars": 1189,
+   "pushed": "2026-10-03",
+   "created": "2023-09-13",
+   "license": "MIT",
+   "archived": false,
+   "blood_permille": 512
+  },
+  {
+   "repo": "build-on-blood/state-of-blood",
+   "stars": 1775,
+   "pushed": "2026-12-25",
+   "created": "2023-09-02",
+   "license": "Apache-2.0",
+   "archived": true,
+   "blood_permille": 609
+  }
+ ],
+ "history": [
+  {
+   "repo": "anomalyco/blood",
+   "points": [
+    {
+     "day": "2026-12-22",
+     "stars": 5
+    },
+    {
+     "day": "2026-12-23",
+     "stars": 5
+    },
+    {
+     "day": "2026-12-24",
+     "stars": 5
+    },
+    {
+     "day": "2026-12-25",
+     "stars": 5
+    },
+    {
+     "day": "2026-12-26",
+     "stars": 5
+    },
+    {
+     "day": "2026-12-27",
+     "stars": 5
+    },
+    {
+     "day": "2026-12-28",
+     "stars": 5
+    },
+    {
+     "day": "2026-12-29",
+     "stars": 5
+    },
+    {
+     "day": "2026-12-30",
+     "stars": 5
+    }
+   ]
+  },
+  {
+   "repo": "anomalyco/tree-sitter-blood",
+   "points": [
+    {
+     "day": "2026-12-22",
+     "stars": 47
+    },
+    {
+     "day": "2026-12-23",
+     "stars": 48
+    },
+    {
+     "day": "2026-12-24",
+     "stars": 49
+    },
+    {
+     "day": "2026-12-25",
+     "stars": 50
+    },
+    {
+     "day": "2026-12-26",
+     "stars": 51
+    },
+    {
+     "day": "2026-12-27",
+     "stars": 52
+    },
+    {
+     "day": "2026-12-28",
+     "stars": 53
+    },
+    {
+     "day": "2026-12-29",
+     "stars": 54
+    },
+    {
+     "day": "2026-12-30",
+     "stars": 55
+    }
+   ]
+  },
+  {
+   "repo": "anomalyco/blood-textmate",
+   "points": [
+    {
+     "day": "2026-12-22",
+     "stars": 163
+    },
+    {
+     "day": "2026-12-23",
+     "stars": 165
+    },
+    {
+     "day": "2026-12-24",
+     "stars": 167
+    },
+    {
+     "day": "2026-12-25",
+     "stars": 169
+    },
+    {
+     "day": "2026-12-26",
+     "stars": 171
+    },
+    {
+     "day": "2026-12-27",
+     "stars": 173
+    },
+    {
+     "day": "2026-12-28",
+     "stars": 175
+    },
+    {
+     "day": "2026-12-29",
+     "stars": 177
+    },
+    {
+     "day": "2026-12-30",
+     "stars": 179
+    }
+   ]
+  },
+  {
+   "repo": "anomalyco/thorn",
+   "points": [
+    {
+     "day": "2026-12-22",
+     "stars": 353
+    },
+    {
+     "day": "2026-12-23",
+     "stars": 356
+    },
+    {
+     "day": "2026-12-24",
+     "stars": 359
+    },
+    {
+     "day": "2026-12-25",
+     "stars": 362
+    },
+    {
+     "day": "2026-12-26",
+     "stars": 365
+    },
+    {
+     "day": "2026-12-27",
+     "stars": 368
+    },
+    {
+     "day": "2026-12-28",
+     "stars": 371
+    },
+    {
+     "day": "2026-12-29",
+     "stars": 374
+    },
+    {
+     "day": "2026-12-30",
+     "stars": 377
+    }
+   ]
+  },
+  {
+   "repo": "anomalyco/thorn-packages",
+   "points": [
+    {
+     "day": "2026-12-22",
+     "stars": 617
+    },
+    {
+     "day": "2026-12-23",
+     "stars": 621
+    },
+    {
+     "day": "2026-12-24",
+     "stars": 625
+    },
+    {
+     "day": "2026-12-25",
+     "stars": 629
+    },
+    {
+     "day": "2026-12-26",
+     "stars": 633
+    },
+    {
+     "day": "2026-12-27",
+     "stars": 637
+    },
+    {
+     "day": "2026-12-28",
+     "stars": 641
+    },
+    {
+     "day": "2026-12-29",
+     "stars": 645
+    },
+    {
+     "day": "2026-12-30",
+     "stars": 649
+    }
+   ]
+  },
+  {
+   "repo": "anomalyco/casket",
+   "points": [
+    {
+     "day": "2026-12-22",
+     "stars": 995
+    },
+    {
+     "day": "2026-12-23",
+     "stars": 995
+    },
+    {
+     "day": "2026-12-24",
+     "stars": 995
+    },
+    {
+     "day": "2026-12-25",
+     "stars": 995
+    },
+    {
+     "day": "2026-12-26",
+     "stars": 995
+    },
+    {
+     "day": "2026-12-27",
+     "stars": 995
+    },
+    {
+     "day": "2026-12-28",
+     "stars": 995
+    },
+    {
+     "day": "2026-12-29",
+     "stars": 995
+    },
+    {
+     "day": "2026-12-30",
+     "stars": 995
+    }
+   ]
+  },
+  {
+   "repo": "anomalyco/bpack",
+   "points": [
+    {
+     "day": "2026-12-22",
+     "stars": 1407
+    },
+    {
+     "day": "2026-12-23",
+     "stars": 1408
+    },
+    {
+     "day": "2026-12-24",
+     "stars": 1409
+    },
+    {
+     "day": "2026-12-25",
+     "stars": 1410
+    },
+    {
+     "day": "2026-12-26",
+     "stars": 1411
+    },
+    {
+     "day": "2026-12-27",
+     "stars": 1412
+    },
+    {
+     "day": "2026-12-28",
+     "stars": 1413
+    },
+    {
+     "day": "2026-12-29",
+     "stars": 1414
+    },
+    {
+     "day": "2026-12-30",
+     "stars": 1415
+    }
+   ]
+  },
+  {
+   "repo": "anomalyco/blood-web",
+   "points": [
+    {
+     "day": "2026-12-22",
+     "stars": 1893
+    },
+    {
+     "day": "2026-12-23",
+     "stars": 1895
+    },
+    {
+     "day": "2026-12-24",
+     "stars": 1897
+    },
+    {
+     "day": "2026-12-25",
+     "stars": 1899
+    },
+    {
+     "day": "2026-12-26",
+     "stars": 1901
+    },
+    {
+     "day": "2026-12-27",
+     "stars": 1903
+    },
+    {
+     "day": "2026-12-28",
+     "stars": 1905
+    },
+    {
+     "day": "2026-12-29",
+     "stars": 1907
+    },
+    {
+     "day": "2026-12-30",
+     "stars": 1909
+    }
+   ]
+  },
+  {
+   "repo": "anomalyco/switchblade",
+   "points": [
+    {
+     "day": "2026-12-22",
+     "stars": 2453
+    },
+    {
+     "day": "2026-12-23",
+     "stars": 2456
+    },
+    {
+     "day": "2026-12-24",
+     "stars": 2459
+    },
+    {
+     "day": "2026-12-25",
+     "stars": 2462
+    },
+    {
+     "day": "2026-12-26",
+     "stars": 2465
+    },
+    {
+     "day": "2026-12-27",
+     "stars": 2468
+    },
+    {
+     "day": "2026-12-28",
+     "stars": 2471
+    },
+    {
+     "day": "2026-12-29",
+     "stars": 2474
+    },
+    {
+     "day": "2026-12-30",
+     "stars": 2477
+    }
+   ]
+  },
+  {
+   "repo": "anomalyco/bloodshot",
+   "points": [
+    {
+     "day": "2026-12-30",
+     "stars": 3119
+    }
+   ]
+  }
+ ]
+}
