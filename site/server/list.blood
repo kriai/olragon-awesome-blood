@@ -1,0 +1,112 @@
+/// The list itself. It does not change while the server runs, so it is rendered once.
+namespace awesome_blood.server
+
+/// The icons of `assets/`, inlined and drawn in the text colour.
+pub struct Icons {
+    pub globe: str
+    pub github: str
+}
+
+/// Makes a 16 px GitHub-style SVG take the text colour and stay silent for screen readers.
+pub fn inline_icon(svg: str) -> str {
+    svg.trim().replace("fill=\"#8b949e\"", "fill=\"currentColor\"").replace("<svg ", "<svg aria-hidden=\"true\" focusable=\"false\" ")
+}
+
+priv fn icon_link(href: str, label: str, svg: str, mut v: web.View<web.Empty>) {
+    v.link(href, class: "icon", label: label, title: label) { v =>
+        v.html(web.Html.trusted(svg))
+    }
+}
+
+/// `text` with ``code`` spans in backticks.
+priv fn prose(text: str, mut v: web.View<web.Empty>) {
+    let parts = text.split("`")
+    for i in 0..parts.len() {
+        let part = parts[i].clone()
+        if i % 2u64 == 1u64 {
+            code_span(part, mut v)
+        } else {
+            v.text(part)
+        }
+    }
+}
+
+priv fn code_span(text: str, mut v: web.View<web.Empty>) {
+    v.code { v => v.text(text) }
+}
+
+priv fn entry_item(e: Entry, icons: Icons, mut v: web.View<web.Empty>) {
+    let name = entry_name(e)
+    let repo = github_url(e)
+    v.li(class: "entry") { v =>
+        v.p(class: "entry-head") { v =>
+            name_link(home_url(e), name, mut v)
+            if !e.site.is_empty() {
+                icon_link(e.site, "${name} website", icons.globe, mut v)
+            }
+            icon_link(repo, "${name} on GitHub", icons.github, mut v)
+        }
+        v.p(class: "entry-desc") { v => prose(e.desc, mut v) }
+        v.p(class: "entry-owner") { v => v.text(repo_owner(e)) }
+    }
+}
+
+priv fn name_link(href: str, name: str, mut v: web.View<web.Empty>) {
+    v.link(href, class: "name") { v => v.text(name) }
+}
+
+priv fn rail_item(href: str, title: str, count: str, mut v: web.View<web.Empty>) {
+    v.li { v =>
+        v.link(href) { v =>
+            v.span { v => v.text(title) }
+            v.span(class: "count") { v => v.text(count) }
+        }
+    }
+}
+
+priv fn section_block(s: Section, c: Catalog, icons: Icons, mut v: web.View<web.Empty>) {
+    v.section(id: s.id) { v =>
+        v.h2 { v => v.text(s.title) }
+        if !s.intro.is_empty() {
+            v.p(class: "section-intro") { v => prose(s.intro, mut v) }
+        }
+        v.ul(class: "entries") { v =>
+            for i in 0..c.entries.len() {
+                if c.entries[i].section == s.id { entry_item(c.entries[i], icons, mut v) }
+            }
+        }
+    }
+}
+
+priv fn rail(c: Catalog, mut v: web.View<web.Empty>) {
+    v.nav(class: "rail", label: "Sections") { v =>
+        v.ul { v =>
+            for i in 0..c.sections.len() {
+                let n = section_count(c, c.sections[i].id)
+                if n > 0u64 {
+                    rail_item("#${c.sections[i].id}", c.sections[i].title, "${n}", mut v)
+                }
+            }
+        }
+    }
+}
+
+priv fn sections(c: Catalog, icons: Icons, mut v: web.View<web.Empty>) {
+    v.div(class: "sections") { v =>
+        for i in 0..c.sections.len() {
+            if section_count(c, c.sections[i].id) > 0u64 {
+                section_block(c.sections[i], c, icons, mut v)
+            }
+        }
+    }
+}
+
+/// The rail and every section, as one HTML fragment.
+pub fn render_list(c: Catalog, icons: Icons) -> str {
+    web.render_html { v =>
+        v.div(class: "layout") { v =>
+            rail(c, mut v)
+            sections(c, icons, mut v)
+        }
+    }
+}

@@ -1,0 +1,89 @@
+/// Routes, headers and the event stream.
+namespace awesome_blood.server
+
+priv const R_HOME: u32 = 100u32
+priv const R_VITALS: u32 = 101u32
+priv const R_EVENTS: u32 = 102u32
+priv const R_LIVE: u32 = 103u32
+priv const R_HEALTH: u32 = 104u32
+priv const R_ROBOTS: u32 = 105u32
+priv const R_SITEMAP: u32 = 106u32
+priv const R_ASSET: u32 = 107u32
+priv const R_FAVICON: u32 = 108u32
+
+/// Scripts: this site, the WebAssembly islands and the two analytics services.
+priv const CSP: str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.googletagmanager.com https://analytics.vapp.vn; connect-src 'self' https://analytics.vapp.vn https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.vappcdn.com; font-src 'self' https://fonts.vappcdn.com https://*.vappcdn.com; img-src 'self' data: https:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+priv fn html(req: http.Request, status: u16, move markup: str) -> http.Response {
+    web.http.html_response(status, move markup, .Island, web.http.accepts_gzip(req))
+        .with_header("Content-Security-Policy", CSP)
+        .with_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        .with_header("Cache-Control", "no-store")
+}
+
+priv fn plain(move body: str, content_type: str, cache: str) -> http.Response {
+    http.Response.text(200u16, move body)
+        .with_content_type(content_type)
+        .with_header("Cache-Control", cache)
+        .with_header("X-Content-Type-Options", "nosniff")
+}
+
+priv fn robots() -> str { "User-agent: *\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml\n" }
+
+priv fn sitemap() -> str {
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>${ORIGIN}/</loc></url><url><loc>${ORIGIN}/vitals</loc></url></urlset>\n"
+}
+
+priv fn not_found(req: http.Request) -> http.Response needs { Site } {
+    html(req, 404u16, not_found_page())
+}
+
+/// `/assets/{version}/{name}`: only the listed files, only under the current version.
+priv fn asset(req: http.Request) -> http.Response needs { Site, std.sys.Fs } {
+    let version = req.param(0u64) ?? ""
+    let name = req.param(1u64) ?? ""
+    if version != Site.version() || !asset_names().contains(name.clone()) { return not_found(req) }
+    web.http.serve_file_req(req, "${Site.assets_dir()}/${name}", false)
+}
+
+pub layer Routes: http.Exchange needs {
+    Site, History, visitors.Visitors, http.SseHub, std.sys.Fs
+} {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", R_HOME)?
+        b.add(.Get, "/vitals", R_VITALS)?
+        b.add_stream(.Get, "/events", R_EVENTS)?
+        b.add(.Get, "/live.json", R_LIVE)?
+        b.add(.Get, "/healthz", R_HEALTH)?
+        b.add(.Get, "/robots.txt", R_ROBOTS)?
+        b.add(.Get, "/sitemap.xml", R_SITEMAP)?
+        b.add(.Get, "/favicon.ico", R_FAVICON)?
+        b.add(.Get, "/assets/{version}/{name}", R_ASSET)?
+    }
+
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        if http.unmatched_response(req) is .Some(r) {
+            if r.status == 404u16 { return .Reply(not_found(req)) }
+            return .Reply(move r)
+        }
+        let id = meta.route_id
+        if id == R_HOME { return .Reply(html(req, 200u16, home_page(History.snapshot()))) }
+        if id == R_VITALS { return .Reply(html(req, 200u16, vitals_page(History.snapshot()))) }
+        if id == R_EVENTS {
+            let out = web.http.sse_subscribe(meta.conn_id, TOPIC, 15000u64)
+            if out is .Sse { .. } {
+                let _ = http.SseHub.push_to(meta.conn_id, .{ event: ui.EVENT_RING, data: std.json.encode(History.snapshot()) })
+            }
+            return out
+        }
+        if id == R_LIVE {
+            return .Reply(plain(std.json.encode(History.snapshot()), "application/json; charset=utf-8", "no-store"))
+        }
+        if id == R_HEALTH { return .Reply(plain("ok", "text/plain; charset=utf-8", "no-store")) }
+        if id == R_ROBOTS { return .Reply(plain(robots(), "text/plain; charset=utf-8", "public, max-age=3600")) }
+        if id == R_SITEMAP { return .Reply(plain(sitemap(), "application/xml; charset=utf-8", "public, max-age=3600")) }
+        if id == R_FAVICON { return .Reply(http.Response.no_content()) }
+        if id == R_ASSET { return .Reply(asset(req)) }
+        .Reply(not_found(req))
+    }
+}

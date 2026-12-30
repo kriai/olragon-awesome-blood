@@ -1,0 +1,21 @@
+namespace awesome_blood.server
+
+test "HOST and PORT" {
+    assert parse_listen("127.0.0.1", "8080") == .Some(Listen { addr: 2130706433u32, port: 8080u16 })
+    assert parse_listen("0.0.0.0", "3352") == .Some(Listen { addr: 0u32, port: 3352u16 })
+    assert parse_listen("localhost", "8080") is .None
+    assert parse_listen("127.0.0.1", "70000") is .None
+    assert parse_listen("1.2.3", "80") is .None
+}
+
+test "catalog: optional fields, names and links" {
+    let c = parse_catalog(r#"{"sections":[{"id":"a","title":"A"}],"entries":[{"section":"a","repo":"o/r","path":"x/y","name":"Y","desc":"d"},{"section":"a","repo":"o/tool","site":"https://example.org","desc":"e"}]}"#)?
+    assert c.entries.len() == 2u64
+    assert section_count(c, "a") == 2u64
+    assert entry_name(c.entries[0u64]) == "Y"
+    assert github_url(c.entries[0u64]) == "https://github.com/o/r/tree/HEAD/x/y"
+    assert home_url(c.entries[0u64]) == github_url(c.entries[0u64])
+    assert entry_name(c.entries[1u64]) == "tool"
+    assert repo_owner(c.entries[1u64]) == "o"
+    assert home_url(c.entries[1u64]) == "https://example.org"
+}

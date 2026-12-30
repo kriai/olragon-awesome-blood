@@ -1,0 +1,62 @@
+/// `data/entries.json`, the one source of the list (the README is built from the same file).
+namespace awesome_blood.server
+
+@derive(std.Json)
+pub struct Section {
+    pub id: str
+    pub title: str
+    pub intro: str = ""
+}
+
+@derive(std.Json)
+pub struct Entry {
+    pub section: str
+    pub repo: str
+    pub path: str = ""
+    pub name: str = ""
+    pub site: str = ""
+    pub desc: str
+}
+
+@derive(std.Json)
+pub struct Catalog {
+    pub sections: Vec<Section>
+    pub entries: Vec<Entry>
+}
+
+pub fn parse_catalog(text: str) -> Catalog fails { std.json.Bad } {
+    std.json.decode<Catalog>(text)?
+}
+
+pub fn repo_owner(e: Entry) -> str {
+    let parts = e.repo.split("/")
+    if parts.is_empty() { return "" }
+    parts[0u64].clone()
+}
+
+pub fn entry_name(e: Entry) -> str {
+    if !e.name.is_empty() { return e.name.clone() }
+    let parts = e.repo.split("/")
+    parts[parts.len() - 1u64].clone()
+}
+
+pub fn github_url(e: Entry) -> str {
+    if e.path.is_empty() {
+        "https://github.com/${e.repo}"
+    } else {
+        "https://github.com/${e.repo}/tree/HEAD/${e.path}"
+    }
+}
+
+/// The name links to the website, or to the repository when there is none.
+pub fn home_url(e: Entry) -> str {
+    if e.site.is_empty() { github_url(e) } else { e.site.clone() }
+}
+
+pub fn section_count(c: Catalog, id: str) -> u64 {
+    let n = 0u64
+    for i in 0..c.entries.len() {
+        if c.entries[i].section == id { n += 1u64 }
+    }
+    n
+}

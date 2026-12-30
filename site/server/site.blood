@@ -1,0 +1,36 @@
+/// What is fixed once the server has started.
+namespace awesome_blood.server
+
+pub const ORIGIN: str = "https://awesome-blood.olragon.com"
+pub const SOURCE_URL: str = "https://github.com/olragon/awesome-blood"
+pub const CONTRIBUTING_URL: str = "https://github.com/olragon/awesome-blood/blob/main/contributing.md"
+
+pub struct Settings {
+    /// Folder with the built files served under `/assets/{version}/`.
+    pub assets_dir: str
+    /// Content hash of those files, so they can be cached forever.
+    pub version: str
+    pub list_html: str
+    pub entry_count: u64
+}
+
+pub shareable service Site {
+    fn assets_dir() -> str
+    fn version() -> str
+    fn list_html() -> str
+    fn entry_count() -> u64
+}
+
+pub layer Site.Fixed(settings: Settings): Site {
+    fn assets_dir() -> str { settings.assets_dir.clone() }
+    fn version() -> str { settings.version.clone() }
+    fn list_html() -> str { settings.list_html.clone() }
+    fn entry_count() -> u64 { settings.entry_count }
+}
+
+/// Every file served under `/assets/`. The build script writes them all into one folder.
+pub fn asset_names() -> Vec<str> {
+    ["site.css", "favicon.svg", "island.wasm", "blood-boot.min.js", "blood-net.min.js", "blood-motion.min.js"]
+}
+
+pub fn asset_url(version: str, name: str) -> str { "/assets/${version}/${name}" }

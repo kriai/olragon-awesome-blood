@@ -1,0 +1,17 @@
+Package {
+    name: "awesome_blood.server"
+    src: "."
+    entry: "awesome_blood.server.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    test_caps: []
+    deps: [
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "84b98590412bd3a321cf437b4eb7f6838eec04ff", path: "pkg/web" } }
+        Dep { name: "web.http", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "84b98590412bd3a321cf437b4eb7f6838eec04ff", path: "pkg/web/http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "brotli", source: .Blood }
+        Dep { name: "model" }
+        Dep { name: "ui" }
+        Dep { name: "vitals", caps: [.Fs, .Process] }
+        Dep { name: "visitors" }
+    ]
+}

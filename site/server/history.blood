@@ -1,0 +1,30 @@
+/// The latest reading and the last two minutes, shared between the sampler and the requests.
+namespace awesome_blood.server
+
+pub shareable service History {
+    fn add(sample: model.Sample)
+    fn snapshot() -> model.Snapshot
+}
+
+pub layer History.Memory(move state: std.sync.Mutex<model.Snapshot>): History {
+    fn add(sample: model.Sample) {
+        state.with { mut s => model.advance(mut s, sample.clone()) }
+    }
+
+    fn snapshot() -> model.Snapshot {
+        state.with { mut s => s.clone() }
+    }
+}
+
+pub const TOPIC: str = "vitals"
+pub const TICK_MS: u64 = 1000u64
+
+/// Reads the machine once a second and sends the reading to every open `/events`.
+pub layer Sampler: http.Ticker needs { vitals.Vitals, History, http.SseHub } {
+    fn on_tick(now_ms: u64) -> http.TickAction {
+        let sample = vitals.Vitals.read(now_ms)
+        History.add(sample)
+        let _ = http.SseHub.publish(TOPIC, .{ event: ui.EVENT_SAMPLE, data: std.json.encode(sample) })
+        .Continue
+    }
+}

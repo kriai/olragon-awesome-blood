@@ -1,0 +1,145 @@
+/// Entry point: reads the flags, loads the list and the built files, serves.
+namespace awesome_blood.server
+
+@derive(cli.Command)
+pub struct Args {
+    @cli.Command(long: "port", help: "TCP port (default: PORT, then 8080)", default: "")
+    pub port: str
+    @cli.Command(long: "host", help: "IPv4 address to listen on (default: HOST, then 127.0.0.1)", default: "")
+    pub host: str
+    @cli.Command(long: "root", help: "Repository folder holding data/entries.json and assets/", default: "..")
+    pub root: str
+    @cli.Command(long: "assets", help: "Folder of built files (default: <root>/site/dist)", default: "")
+    pub assets: str
+    @cli.Command(long: "vitals", help: "proc (Linux) or fixture (made-up readings)", default: "proc")
+    pub vitals: str
+    @cli.Command(long: "visitors", help: "none or fixture (made-up numbers)", default: "none")
+    pub visitors: str
+}
+
+/// The flag, or else the environment variable, or else the default.
+priv fn setting(flag: str, variable: str, fallback: str) -> str needs { std.sys.Env } {
+    if !flag.is_empty() { return flag.clone() }
+    std.sys.Env.var(variable) ?? fallback.clone()
+}
+
+/// Hashes the built files into the asset version and writes their `.br` and `.gz` siblings.
+priv fn prepare_assets(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let all = std.bytes.Bytes.new()
+    let names = asset_names()
+    for i in 0..names.len() {
+        let path = "${dir}/${names[i]}"
+        let data = std.sys.Fs.read(path)?
+        all.push_bytes(data)
+        let _ = web.http.precompress_file(path)
+    }
+    let digest = std.hash.blake3(all.view_of())
+    std.enc.hex_str(digest[0u64..6u64])
+}
+
+priv fn load_settings(root: str, assets: str) -> Settings needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let catalog = parse_catalog(std.sys.Fs.read_text("${root}/data/entries.json")?)?
+    let icons = Icons {
+        globe: inline_icon(std.sys.Fs.read_text("${root}/assets/globe.svg")?),
+        github: inline_icon(std.sys.Fs.read_text("${root}/assets/github.svg")?),
+    }
+    let assets_dir = if assets.is_empty() { "${root}/site/dist" } else { assets.clone() }
+    let version = prepare_assets(assets_dir)?
+    Settings { assets_dir, version, list_html: render_list(catalog, icons), entry_count: catalog.entries.len() }
+}
+
+/// Serves until killed. The vitals and visitors layers are chosen by the caller.
+priv fn serve(listen: Listen, warmup: u64) -> () needs {
+    Site, vitals.Vitals, visitors.Visitors, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio
+} fails { std.sys.IoError, http.RouteConflict } {
+    let start: std.sync.Mutex<model.Snapshot> = std.sync.Mutex.new(model.Snapshot {})
+    provide {
+        History.Memory(move start),
+        http.SseHub.Memory(.{}),
+        http.WorkerLane.None,
+        http.PipeLane.None,
+        Sampler,
+        Routes,
+    } {
+        for _ in 0..warmup {
+            History.add(vitals.Vitals.read(0u64))
+        }
+        let (server, handle) = http.BoundServer.bind(.{
+            addr: listen.addr,
+            port: listen.port,
+            tick_ms: .Some(TICK_MS),
+            drain_ms: 1000u64,
+        })?
+        defer handle.release()
+        std.sys.Stdio.eprintln("awesome-blood: listening on port ${server.port()}")
+        server.run()?
+    }
+}
+
+priv fn serve_vitals(args: Args, listen: Listen) -> () needs {
+    Site, visitors.Visitors, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Process
+} fails { std.sys.IoError, http.RouteConflict } {
+    if args.vitals == "fixture" {
+        let step = std.sync.Atomic.new<u64>(0u64)
+        provide { vitals.Vitals.Fixture(move step) } {
+            // A full ring at once, so the traces are drawn from the first request.
+            serve(listen, model.RING)?
+        }
+    } else {
+        let previous: std.sync.Mutex<vitals.Previous> = std.sync.Mutex.new(vitals.Previous {})
+        provide { vitals.Vitals.Proc(move previous) } {
+            serve(listen, 1u64)?
+        }
+    }
+}
+
+priv fn run(args: Args, listen: Listen) -> () needs {
+    std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Process
+} fails { std.sys.IoError, std.Malformed, std.json.Bad, http.RouteConflict } {
+    let settings = load_settings(args.root, args.assets)?
+    provide { Site.Fixed(settings) } {
+        if args.visitors == "fixture" {
+            provide { visitors.Visitors.Fixture } { serve_vitals(args, listen)? }
+        } else {
+            provide { visitors.Visitors.None } { serve_vitals(args, listen)? }
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        std.sys.Process.ignore_sigpipe()
+        let args = cli.parse_self<Args>() catch {
+            usage => return cli.report(move usage),
+        }
+        if (args.vitals != "proc" && args.vitals != "fixture") || (args.visitors != "none" && args.visitors != "fixture") {
+            std.sys.Stdio.eprintln("awesome-blood: --vitals is proc or fixture, --visitors is none or fixture")
+            return 2u8
+        }
+        let host = setting(args.host, "HOST", "127.0.0.1")
+        let port = setting(args.port, "PORT", "8080")
+        let .Some(listen) = parse_listen(host, port) else {
+            std.sys.Stdio.eprintln("awesome-blood: HOST must be an IPv4 address and PORT a number below 65536")
+            return 2u8
+        }
+        try { run(args, listen)? } catch {
+            std.sys.IoError { path, kind } => {
+                std.sys.Stdio.eprintln("awesome-blood: ${kind} ${path} (run site/scripts/build.sh first?)")
+                return 1u8
+            },
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("awesome-blood: data/entries.json is not UTF-8")
+                return 1u8
+            },
+            std.json.Bad { .. } => {
+                std.sys.Stdio.eprintln("awesome-blood: data/entries.json does not match the expected shape")
+                return 1u8
+            },
+            _ => {
+                std.sys.Stdio.eprintln("awesome-blood: two routes collide")
+                return 1u8
+            },
+        }
+        0u8
+    }
+}

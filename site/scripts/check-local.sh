@@ -1,0 +1,76 @@
+#!/bin/sh
+# Starts the built server on fixtures and checks what it answers. Run scripts/build.sh first.
+#   scripts/check-local.sh [port]          start, check, stop
+#   BASE=http://host:port scripts/check-local.sh   check a server that already runs
+set -eu
+cd "$(dirname "$0")/.."
+PORT="${1:-3352}"
+TMP=$(mktemp -d)
+PID=""
+cleanup() {
+  [ -z "$PID" ] || kill "$PID" 2>/dev/null || true
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+
+if [ -z "${BASE:-}" ]; then
+  BASE="http://127.0.0.1:$PORT"
+  if curl -s -o /dev/null -m 1 "$BASE/healthz"; then
+    echo "port $PORT is already in use" >&2
+    exit 1
+  fi
+  ./dist/server --root .. --host 127.0.0.1 --port "$PORT" --vitals fixture --visitors fixture 2>"$TMP/server.log" &
+  PID=$!
+  i=0
+  until curl -sf -o /dev/null "$BASE/healthz"; do
+    i=$((i + 1))
+    [ "$i" -lt 50 ] || { cat "$TMP/server.log" >&2; exit 1; }
+    sleep 0.1
+  done
+fi
+
+fail() { echo "FAIL: $1" >&2; exit 1; }
+
+for path in / /vitals; do
+  out="$TMP/page.html"
+  code=$(curl -s -o "$out" -w '%{http_code} %{content_type}' "$BASE$path")
+  case "$code" in "200 text/html"*) echo "ok $path $code" ;; *) fail "$path answered $code" ;; esac
+done
+
+curl -s -o "$TMP/home.html" "$BASE/"
+curl -s -o "$TMP/vitals.html" "$BASE/vitals"
+# Both pages link the list: / must hold every entry name of data/entries.json.
+python3 -I - "$TMP/home.html" ../data/entries.json <<'PY' || fail "entries missing from /"
+import html, json, re, sys
+page = open(sys.argv[1], encoding="utf-8").read()
+entries = json.load(open(sys.argv[2], encoding="utf-8"))["entries"]
+names = [e.get("name") or e["repo"].split("/")[1] for e in entries]
+shown = [html.unescape(m) for m in re.findall(r'<a class="name"[^>]*>([^<]*)</a>', page)]
+missing = sorted(set(names) - set(shown))
+if missing or len(shown) != len(names):
+    print("missing:", missing, "shown", len(shown), "of", len(names))
+    sys.exit(1)
+print(f"ok / lists all {len(names)} entry names")
+PY
+
+grep -q 'class="trace trace-large"' "$TMP/vitals.html" || fail "no trace on /vitals"
+grep -q '<h2>Visitors</h2>' "$TMP/vitals.html" || fail "no visitors section with the fixture"
+echo "ok /vitals has the trace and the fixture visitors"
+
+curl -s "$BASE/live.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert d["now"] and d["ring"]; print("ok /live.json, ring of", len(d["ring"]))' || fail "/live.json"
+
+curl -s -N -m 3 "$BASE/events" >"$TMP/events.txt" || true
+n=$(grep -c '^event:' "$TMP/events.txt" || true)
+[ "$n" -ge 2 ] || fail "/events sent $n events in 3 s"
+echo "ok /events sent $n events in 3 s"
+
+[ "$(curl -s "$BASE/healthz")" = "ok" ] || fail "/healthz"
+curl -s "$BASE/robots.txt" | grep -q 'Sitemap: https://awesome-blood.olragon.com/sitemap.xml' || fail "/robots.txt"
+curl -s "$BASE/sitemap.xml" | grep -q '<loc>https://awesome-blood.olragon.com/vitals</loc>' || fail "/sitemap.xml"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/nope")" = "404" ] || fail "404 page"
+for asset in $(grep -o '/assets/[^"]*' "$TMP/vitals.html" | sort -u); do
+  head=$(curl -s -D - -o /dev/null "$BASE$asset")
+  echo "$head" | grep -q '^HTTP/1.1 200' || fail "$asset is not served"
+  echo "$head" | grep -qi 'immutable' || fail "$asset is not immutable"
+done
+echo "ok healthz, robots, sitemap, 404, assets"
