@@ -1,0 +1,85 @@
+#!/usr/bin/env bun
+// Builds a release and puts it on the server.
+//   bun site/scripts/deploy.ts              build, upload, switch, restart, verify
+//   bun site/scripts/deploy.ts --dry-run    build and assemble only (no ssh)
+import { $ } from "bun";
+import { chmodSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { brotliCompressSync, gzipSync } from "node:zlib";
+
+const HOST = "awesome-blood";
+const BASE = "/srv/awesome-blood";
+const SERVICE = "awesome-blood.service";
+const KEEP = 3;
+
+const site = new URL("..", import.meta.url).pathname;
+const repo = new URL("../..", import.meta.url).pathname;
+const dryRun = process.argv.includes("--dry-run");
+
+const dirty = (await $`git -C ${repo} status --porcelain -- site data assets`.text()).trim();
+if (dirty && !dryRun) throw new Error(`commit first, the release is named after the commit:\n${dirty}`);
+const id = (await $`git -C ${repo} rev-parse --short HEAD`.text()).trim();
+
+await $`sh ${site}scripts/build.sh --assets`;
+await $`sh ${site}scripts/build-linux.sh`;
+
+// releases/<id>/: server (wrapper), awesome-blood (binary), data/, assets/, dist/
+const out = `${site}dist/release/${id}`;
+rmSync(out, { recursive: true, force: true });
+for (const dir of ["data", "assets", "dist"]) mkdirSync(`${out}/${dir}`, { recursive: true });
+await Bun.write(`${out}/server`, `#!/bin/sh
+cd "$(dirname "$(readlink -f "$0")")"
+exec ./awesome-blood --root . --assets dist --vitals proc "$@"
+`);
+await Bun.write(`${out}/awesome-blood`, Bun.file(`${site}dist/linux/awesome-blood`));
+for (const f of ["server", "awesome-blood"]) chmodSync(`${out}/${f}`, 0o755);
+await Bun.write(`${out}/data/entries.json`, Bun.file(`${repo}data/entries.json`));
+for (const f of ["globe.svg", "github.svg"]) await Bun.write(`${out}/assets/${f}`, Bun.file(`${repo}assets/${f}`));
+// The release is read-only on the server, so the compressed siblings are made here.
+for (const f of readdirSync(`${site}dist`, { withFileTypes: true })) {
+  if (!f.isFile() || !/\.(css|js|svg|wasm)$/.test(f.name)) continue;
+  const bytes = new Uint8Array(await Bun.file(`${site}dist/${f.name}`).arrayBuffer());
+  await Bun.write(`${out}/dist/${f.name}`, bytes);
+  if (bytes.length <= 256) continue;
+  await Bun.write(`${out}/dist/${f.name}.br`, brotliCompressSync(bytes));
+  await Bun.write(`${out}/dist/${f.name}.gz`, gzipSync(bytes, { level: 9 }));
+}
+console.log(`release ${id} assembled in ${out}`);
+if (dryRun) process.exit(0);
+
+const remote = (script: string) => $`ssh ${HOST} ${script}`;
+const release = `${BASE}/releases/${id}`;
+const previous = (await remote(`readlink ${BASE}/current || true`).text()).trim();
+
+await remote(`mkdir -p ${release}`);
+await $`rsync -a --delete ${out}/ ${HOST}:${release}/`;
+// A binary the server's CPU or libc cannot run must fail here, before the switch.
+await remote(`touch ${release} && ${release}/awesome-blood --help >/dev/null`);
+
+const switchTo = async (target: string) => {
+  await remote(`ln -sfn ${target} ${BASE}/current.new && mv -T ${BASE}/current.new ${BASE}/current`);
+  await remote(`sudo systemctl restart ${SERVICE}`);
+};
+const healthy = async () => {
+  for (let i = 0; i < 20; i++) {
+    const r = await remote("curl -fsS http://127.0.0.1:8080/healthz").nothrow().quiet();
+    if (r.exitCode === 0 && r.text().trim() === "ok") return true;
+    await Bun.sleep(500);
+  }
+  return false;
+};
+
+await switchTo(release);
+if (!(await healthy())) {
+  if (previous && previous !== release) {
+    await switchTo(previous);
+    throw new Error(`release ${id} did not answer /healthz; back on ${previous}`);
+  }
+  throw new Error(`release ${id} did not answer /healthz, and there is no earlier release`);
+}
+console.log(`release ${id} is live and healthy`);
+
+// Keep the newest KEEP releases, and always the one that is live.
+await remote(
+  `cd ${BASE}/releases && ls -1t | tail -n +${KEEP + 1} | while read -r old; do ` +
+    `[ "${BASE}/releases/$old" = "$(readlink -f ${BASE}/current)" ] || rm -rf -- "./$old"; done`,
+);
