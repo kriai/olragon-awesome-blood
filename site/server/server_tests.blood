@@ -20,12 +20,12 @@ test "the Blood version on /how is the workspace's toolchain" {
     }
 }
 
-priv fn how_html(media: bool) -> str needs { std.sys.Fs } {
+priv fn how_html(pictures: Pictures) -> str needs { std.sys.Fs } {
     let text = std.sys.Fs.read_text("../site.json") ?? ""
     let parsed: Result<siteconf.Config, std.json.Bad> = try { siteconf.parse(text)? }
     let .Some(config) = parsed.ok() else { return "" }
     let settings = Settings { config: config.clone(), favicon: "", assets_dir: "", media_dir: "", version: "v", entry_count: 0u64, tasks: discover.Tasks { tasks: [] }, scan_html: "", scanned: "" }
-    provide { Site.Fixed(settings) } { how_page(model.Figures {}, media, "") }
+    provide { Site.Fixed(settings) } { how_page(model.Figures {}, pictures, "") }
 }
 
 test "/how says of the machine what was read" {
@@ -38,7 +38,7 @@ test "/how says of the machine what was read" {
 
 test "/how says nothing about pictures before the media job has run" {
     let page = ""
-    provide { std.sys.Host } { page = how_html(false) }
+    provide { std.sys.Host } { page = how_html(.Unrun) }
     assert page.contains(">entries.json<")
     assert !page.contains("media job")
     assert !page.contains("headless browser")
@@ -46,9 +46,27 @@ test "/how says nothing about pictures before the media job has run" {
     assert !page.contains("entries.json and media")
 }
 
-test "/how shows the job and its browser once there is a manifest" {
+test "/how with a manifest and no screenshot names the job and no browser" {
     let page = ""
-    provide { std.sys.Host } { page = how_html(true) }
+    provide { std.sys.Host } { page = how_html(.Read) }
+    assert page.contains(">media job<")
+    assert page.contains("READMEs, once a day")
+    assert page.contains("for pictures and videos, once a day.")
+    assert !page.contains("headless browser")
+    assert !page.contains("Zig on V8")
+    assert !page.contains("Screenshots")
+    assert !page.contains("takes screenshots")
+}
+
+test "a site shot or a post shot counts as a screenshot" {
+    assert pictures_in(manifest.Manifest { entries: [manifest.Media { key: "o/r", thumb: "t" }] }) == .Read
+    assert pictures_in(manifest.Manifest { entries: [manifest.Media { key: "o/r", shot_x: .Some(manifest.PostShot { file: "p", taken: "2026-12-30" }) }] }) == .Shot
+    assert pictures_in(manifest.Manifest { entries: [manifest.Media { key: "o/r", shot_site: .Some(manifest.SiteShot { file: "s", taken: "2026-12-30" }) }] }) == .Shot
+}
+
+test "/how shows the job and its browser once there is a screenshot" {
+    let page = ""
+    provide { std.sys.Host } { page = how_html(.Shot) }
     assert page.contains("entries.json and media")
     assert page.contains(">media job<")
     assert page.contains(">our own headless browser<")

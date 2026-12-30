@@ -19,10 +19,10 @@ if [ "${1:-}" = "second" ]; then
   cp testdata/second/site.json "$ROOT/site.json"
   cp testdata/second/entries.json "$ROOT/data/entries.json"
   cp -R ../assets "$ROOT/assets"
-  # An empty manifest, so /how is checked with everything it says about pictures.
+  # A manifest with one screenshot, so /how is checked with everything it says about pictures.
   MEDIA_DIR="$TMP/media"
   mkdir -p "$MEDIA_DIR"
-  echo '{"entries":[]}' >"$MEDIA_DIR/manifest.json"
+  echo '{"entries":[{"key":"none/none","shot_x":{"file":"a","taken":"2026-12-30"}}]}' >"$MEDIA_DIR/manifest.json"
   bun scripts/contrast.ts "$ROOT/site.json"
 fi
 PORT="${1:-$PORT}"
@@ -103,11 +103,15 @@ echo "ok / searches"
 
 curl -s "$BASE/how" >"$TMP/how.html"
 grep -q 'Requests since start' "$TMP/how.html" || fail "no live numbers on /how"
-# The screenshot engine is on /how only where the media job has run.
-if [ -f "${MEDIA_DIR:-$PWD/.media-local}/manifest.json" ]; then
+# /how names the media job only where it has run, and the screenshot engine only where it took one.
+MANIFEST="${MEDIA_DIR:-$PWD/.media-local}/manifest.json"
+if [ ! -f "$MANIFEST" ]; then
+  ! grep -q 'media job\|headless browser' "$TMP/how.html" || fail "/how claims a media job that has not run"
+elif grep -q '"shot_\(site\|x\)":{' "$MANIFEST"; then
   [ -z "$ENGINE" ] || grep -q "$ENGINE" "$TMP/how.html" || fail "no screenshot engine piece on /how"
 else
-  ! grep -q 'media job\|headless browser' "$TMP/how.html" || fail "/how claims a media job that has not run"
+  grep -q 'media job' "$TMP/how.html" || fail "/how does not name the media job"
+  ! grep -q 'headless browser\|Screenshots' "$TMP/how.html" || fail "/how claims screenshots nobody took"
 fi
 grep -q 'href="/how"' "$TMP/home.html" || fail "/ does not link /how"
 echo "ok /how has the numbers and the pieces"

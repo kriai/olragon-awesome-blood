@@ -33,7 +33,7 @@ await $`bun ${clean}scripts/changes.ts --repo ${repo} --out ${src}/data/changes.
 await $`sh ${clean}scripts/build.sh --assets`;
 await $`sh ${clean}scripts/build-linux.sh`;
 
-// releases/<id>/: server and media (wrappers), the two binaries, data/, assets/, dist/
+// releases/<id>/: server, media and signals (wrappers), their binaries, data/, assets/, dist/
 // Pictures and videos live outside the releases, in data/media of the site's own folder.
 const out = `${site}dist/release/${id}`;
 rmSync(out, { recursive: true, force: true });
@@ -46,8 +46,14 @@ await Bun.write(`${out}/media`, `#!/bin/sh
 cd "$(dirname "$(readlink -f "$0")")"
 exec ./awesome-blood-media --data data/entries.json --out ${BASE}/data/media "$@"
 `);
-for (const f of ["awesome-blood", "awesome-blood-media"]) await Bun.write(`${out}/${f}`, Bun.file(`${clean}dist/linux/${f}`));
-for (const f of ["server", "media", "awesome-blood", "awesome-blood-media"]) chmodSync(`${out}/${f}`, 0o755);
+// The daily run on the server calls this with --data <the folder it may write to>.
+await Bun.write(`${out}/signals`, `#!/bin/sh
+cd "$(dirname "$(readlink -f "$0")")"
+exec ./awesome-blood-signals --root . "$@"
+`);
+const binaries = ["awesome-blood", "awesome-blood-media", "awesome-blood-signals"];
+for (const f of binaries) await Bun.write(`${out}/${f}`, Bun.file(`${clean}dist/linux/${f}`));
+for (const f of ["server", "media", "signals", ...binaries]) chmodSync(`${out}/${f}`, 0o755);
 await Bun.write(`${out}/site.json`, Bun.file(`${src}/site.json`));
 await Bun.write(`${out}/data/entries.json`, Bun.file(`${src}/data/entries.json`));
 // A list may have none of these; the server leaves out what has no file.

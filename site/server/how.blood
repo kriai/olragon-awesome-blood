@@ -17,16 +17,19 @@ priv fn label(x: u64, y: u64, class: str, text: str) -> str {
     "<text class=\"${class}\" x=\"${x}\" y=\"${y}\">${text}</text>"
 }
 
-/// Everything about pictures is said only once the media job has written its manifest on this
-/// machine: the page does not claim what is not running.
-priv fn alt(media: bool, counted: bool) -> str {
+/// The page does not claim what is not running: the media job is named once it has written its
+/// manifest on this machine, and screenshots once that manifest holds one.
+priv fn alt(pictures: Pictures, counted: bool) -> str {
     let read = if counted { "the machine, its data files and vApp Analytics" } else { "the machine and its data files" }
     let core = "You reach an edge over HTTPS, the edge reaches one Blood binary, which reads ${read}, and sends a reading back to your page every second."
-    if media { "${core} Once a day a media job takes screenshots with a headless browser." } else { core.clone() }
+    if pictures == .Unrun { return core.clone() }
+    let job = "Once a day a media job reads each README for pictures and videos"
+    if pictures == .Shot { "${core} ${job}, and takes screenshots with a headless browser." } else { "${core} ${job}." }
 }
 
-priv fn svg(class: str, view: str, media: bool, counted: bool, body: str) -> str {
-    "<svg class=\"diagram ${class}\" viewBox=\"${view}\" role=\"img\" aria-label=\"${alt(media, counted)}\">${body}</svg>"
+/// `shape` is the class and the viewBox.
+priv fn svg(shape: str, said: str, body: str) -> str {
+    "<svg ${shape} role=\"img\" aria-label=\"${said}\">${body}</svg>"
 }
 
 /// The part of the diagram that exists only when visits are counted.
@@ -38,7 +41,7 @@ priv fn joined(parts: [str]) -> str {
     out
 }
 
-priv fn wide(site: str, binary: str, media: bool, counted: bool, engine: Option<siteconf.Engine>) -> str {
+priv fn wide(site: str, binary: str, media: bool, said: str, counted: bool, engine: Option<siteconf.Engine>) -> str {
     let data = if media { "entries.json and media" } else { "entries.json" }
     let body = [
         box(10u64, 70u64, 130u64, 60u64, "box", "you", ""),
@@ -61,16 +64,16 @@ priv fn wide(site: str, binary: str, media: bool, counted: bool, engine: Option<
         "<circle class=\"beat-x\" cx=\"450\" cy=\"160\" r=\"5\"/>",
     ]
     let picture = [
-        box(450u64, 270u64, 240u64, 56u64, "box", "media job", "once a day"),
+        box(450u64, 270u64, 240u64, 56u64, "box", "media job", "READMEs, once a day"),
         engine_box(engine, 750u64, 270u64, 280u64, 56u64),
         when(engine is .Some(_), wire("M690 298H750", 750u64, 298u64)),
         wire("M570 270V245H910V208", 910u64, 208u64),
     ]
-    if media { return svg("wide", "0 0 1040 340", media, counted, "${joined(body)}${joined(picture)}") }
-    svg("wide", "0 0 1040 220", media, counted, joined(body))
+    if media { return svg("class=\"diagram wide\" viewBox=\"0 0 1040 340\"", said, "${joined(body)}${joined(picture)}") }
+    svg("class=\"diagram wide\" viewBox=\"0 0 1040 220\"", said, joined(body))
 }
 
-priv fn tall(site: str, binary: str, media: bool, counted: bool, engine: Option<siteconf.Engine>) -> str {
+priv fn tall(site: str, binary: str, media: bool, said: str, counted: bool, engine: Option<siteconf.Engine>) -> str {
     let data = if media { "entries.json and media" } else { "entries.json" }
     let body = [
         box(90u64, 10u64, 180u64, 50u64, "box", "you", ""),
@@ -91,14 +94,14 @@ priv fn tall(site: str, binary: str, media: bool, counted: bool, engine: Option<
         "<circle class=\"beat-y\" cx=\"20\" cy=\"215\" r=\"5\"/>",
     ]
     let picture = [
-        box(80u64, 500u64, 260u64, 50u64, "box", "media job", "once a day"),
+        box(80u64, 500u64, 260u64, 50u64, "box", "media job", "READMEs, once a day"),
         engine_box(engine, 80u64, 590u64, 260u64, 50u64),
         when(engine is .Some(_), wire("M180 550V590", 180u64, 590u64)),
         wire("M340 525H352V440H340", 340u64, 440u64),
     ]
     let height = if engine is .Some(_) { "0 0 360 650" } else { "0 0 360 560" }
-    if media { return svg("tall", height, media, counted, "${joined(body)}${joined(picture)}") }
-    svg("tall", "0 0 360 470", media, counted, joined(body))
+    if media { return svg("class=\"diagram tall\" viewBox=\"${height}\"", said, "${joined(body)}${joined(picture)}") }
+    svg("class=\"diagram tall\" viewBox=\"0 0 360 470\"", said, joined(body))
 }
 
 /// Nothing without an engine of this site's own.
@@ -167,23 +170,26 @@ priv fn pieces(media: bool, counted: bool, engine: Option<siteconf.Engine>, mach
         piece(mut v, "/proc readers", "Processor, memory, disk and network are read from the Linux files that hold them.")
         if counted { piece(mut v, "vApp Analytics", "Visitor totals, fetched every 30 seconds with a read-only key.") }
         if media {
-            piece(mut v, "The media job", "A second Blood program that collects the pictures and videos of every project once a day.")
+            piece(mut v, "The media job", "A second Blood program that reads every project's README for pictures and videos, once a day.")
             if engine is .Some(e) { screenshots(e, mut v) }
         }
         if !machine.is_empty() { piece(mut v, "The machine", machine) }
     }
 }
 
-priv fn how_body(config: siteconf.Config, f: model.Figures, media: bool, machine: str, wasm: str, mut v: web.View<web.Empty>) {
+priv fn how_body(config: siteconf.Config, f: model.Figures, pictures: Pictures, machine: str, wasm: str, mut v: web.View<web.Empty>) {
     let site = siteconf.slug(config)
-    let engine = siteconf.engine(config)
+    // The engine's box and its story are about screenshots, so they wait for the first one.
+    let engine: Option<siteconf.Engine> = if pictures == .Shot { siteconf.engine(config) } else { .None }
+    let said = alt(pictures, !config.analytics.vapp.is_empty())
+    let media = pictures != .Unrun
     let counted = !config.analytics.vapp.is_empty()
     let binary = if f.binary == 0u64 { "one binary" } else { "one binary, ${ui.bytes(f.binary)}" }
     v.main_el(class: "how") { v =>
         v.p(class: "back") { v => v.link("/") { v => v.text(config.name) } }
         v.h1 { v => v.text("HOW") }
         v.p(class: "lead") { v => v.text("One Blood binary serves every page you see here, and reads the machine it runs on.") }
-        v.html(web.Html.trusted("${wide(site, binary, media, counted, engine.clone())}${tall(site, binary, media, counted, engine.clone())}"))
+        v.html(web.Html.trusted("${wide(site, binary, media, said, counted, engine.clone())}${tall(site, binary, media, said, counted, engine.clone())}"))
         v.section(class: "block") { v =>
             v.h2 { v => v.text("The numbers, live") }
             v.island(web.Part.with(ui.figures_part(), f.clone()), src: wasm)
@@ -207,7 +213,7 @@ priv fn how_body(config: siteconf.Config, f: model.Figures, media: bool, machine
 }
 
 /// `machine` is what the server read about the machine it runs on; empty says nothing.
-pub fn how_page(f: model.Figures, media: bool, machine: str) -> str needs { Site } {
+pub fn how_page(f: model.Figures, pictures: Pictures, machine: str) -> str needs { Site } {
     let version = Site.version()
     let wasm = asset_url(version, "island.wasm")
     let config = Site.config()
@@ -216,5 +222,5 @@ pub fn how_page(f: model.Figures, media: bool, machine: str) -> str needs { Site
         description: "One Blood binary serves this site and reads the machine it runs on: the request path, its live numbers and its pieces.",
         path: "/how",
     }
-    document(version, meta) { v => how_body(config, f, media, machine, wasm, mut v) }
+    document(version, meta) { v => how_body(config, f, pictures, machine, wasm, mut v) }
 }

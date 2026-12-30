@@ -2,11 +2,21 @@
 /// kept in memory and read again when that file changes.
 namespace awesome_blood.server
 
+/// How far the media job has come on this machine; `/how` claims no more than this.
+@derive(Copy, Eq, Show)
+pub enum Pictures {
+    /// It has written no manifest.
+    Unrun,
+    /// It has read the READMEs.
+    Read,
+    /// It has also taken a screenshot, of a site or of a post.
+    Shot,
+}
+
 pub shareable service Listing {
     /// The list as one request asks for it.
     fn html(f: Finding) -> str
-    /// Whether the media job has written a manifest on this machine.
-    fn has_media() -> bool
+    fn pictures() -> Pictures
     /// Reads the manifest again when it has changed.
     fn refresh()
 }
@@ -30,6 +40,13 @@ priv fn load_media(dir: str) -> manifest.Manifest needs { std.sys.Fs } {
     }
 }
 
+pub fn pictures_in(m: manifest.Manifest) -> Pictures {
+    for i in 0..m.entries.len() {
+        if m.entries[i].shot_site is .Some(_) || m.entries[i].shot_x is .Some(_) { return .Shot }
+    }
+    .Read
+}
+
 pub layer Listing.Cached(
     move list: catalog.Catalog,
     move icons: Icons,
@@ -41,9 +58,8 @@ pub layer Listing.Cached(
         render_list(list, icons, media, f)
     }
 
-    fn has_media() -> bool {
-        let changed = drawn.with { mut d => d.changed_ns }
-        changed > 0i64
+    fn pictures() -> Pictures {
+        drawn.with { mut d => if d.changed_ns > 0i64 { pictures_in(d.media) } else { Pictures.Unrun } }
     }
 
     fn refresh() {
