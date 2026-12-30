@@ -66,6 +66,7 @@ priv fn footer(mut v: web.View<web.Empty>) {
     v.footer { v =>
         v.p(class: "footer-links") { v =>
             v.link("/how") { v => v.text("How this site works") }
+            v.link("/scan") { v => v.text("Found by scan") }
             v.link(SOURCE_URL) { v => v.text("Source on GitHub") }
             v.link(CONTRIBUTING_URL) { v => v.text("Add a project") }
             v.link("https://creativecommons.org/publicdomain/zero/1.0/") { v => v.text("CC0") }
@@ -80,11 +81,12 @@ priv fn strip(snap: model.Snapshot, wasm: str, mut v: web.View<web.Empty>) {
     }
 }
 
-priv fn home_body(snap: model.Snapshot, wasm: str, count: u64, list: str, mut v: web.View<web.Empty>) {
+priv fn home_body(snap: model.Snapshot, wasm: str, count: u64, top: str, list: str, mut v: web.View<web.Empty>) {
     strip(snap, wasm, mut v)
     v.main_el { v =>
         v.h1(class: "wordmark") { v => v.text("Awesome Blood") }
         v.p(class: "lead") { v => v.text("Projects written in Blood, or made for it. ${count} so far.") }
+        v.html(web.Html.trusted(top))
         v.html(web.Html.trusted(list))
     }
     footer(mut v)
@@ -95,12 +97,13 @@ pub fn home_page(snap: model.Snapshot) -> str needs { Site } {
     let wasm = asset_url(version, "island.wasm")
     let count = Site.entry_count()
     let list = Site.list_html()
+    let top = Site.top_html()
     let meta = PageMeta {
         title: "Awesome Blood: projects written in Blood",
         description: "A list of ${count} projects written in Blood or made for it, with their sites and repositories.",
         path: "/",
     }
-    document(version, meta) { v => home_body(snap, wasm, count, list, mut v) }
+    document(version, meta) { v => home_body(snap, wasm, count, top, list, mut v) }
 }
 
 priv fn vitals_body(snap: model.Snapshot, wasm: str, mut v: web.View<web.Empty>) {

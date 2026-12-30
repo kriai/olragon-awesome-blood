@@ -1,0 +1,57 @@
+/// Tasks, rising repositories and /scan: read once at start, as the list is.
+namespace awesome_blood.server
+
+/// The fragments the pages take in: above the list, and the rows of /scan.
+struct DiscoverHtml {
+    top: str
+    scan: str
+    scanned: str
+}
+
+/// The first of the two places that holds the file: a release keeps it in data/, the repository
+/// in site/data/. Empty when neither has it.
+priv fn read_data(root: str, name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let shipped = "${root}/data/${name}"
+    if std.sys.Fs.exists(shipped)? { return std.sys.Fs.read_text(shipped)? }
+    let built = "${root}/site/data/${name}"
+    if std.sys.Fs.exists(built)? { return std.sys.Fs.read_text(built)? }
+    ""
+}
+
+priv fn load_discover(root: str, c: catalog.Catalog) -> DiscoverHtml needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let tasks = discover.parse_tasks(std.sys.Fs.read_text("${root}/data/tasks.json")?)?
+    let history = read_data(root, "signals.json")?
+    let signals = if history.is_empty() { model.Signals {} } else { std.json.decode<model.Signals>(history)? }
+    let found = read_data(root, "scan.json")?
+    if found.is_empty() {
+        return DiscoverHtml { top: discover.render_top(c, tasks, signals), scan: "", scanned: "" }
+    }
+    let scan = discover.parse_scan(found)?
+    DiscoverHtml {
+        top: discover.render_top(c, tasks, signals),
+        scan: discover.render_found(scan),
+        scanned: discover.long_day(scan.scanned),
+    }
+}
+
+priv fn scan_body(rows: str, scanned: str, mut v: web.View<web.Empty>) {
+    v.main_el(class: "scan") { v =>
+        v.p(class: "back") { v => v.link("/") { v => v.text("Awesome Blood") } }
+        v.h1 { v => v.text("Found by scan") }
+        v.p(class: "lead") { v => v.text("Public repositories with a Blood package file, found on ${scanned}, most stars first. We have not read these yet.") }
+        v.html(web.Html.trusted(rows))
+    }
+    footer(mut v)
+}
+
+pub fn scan_page() -> str needs { Site } {
+    let rows = Site.scan_html()
+    let scanned = Site.scanned()
+    let meta = PageMeta {
+        title: "Found by scan: Awesome Blood",
+        description: "Public repositories with a Blood package file that are not on the list yet.",
+        path: "/scan",
+        island: false,
+    }
+    document(Site.version(), meta) { v => scan_body(rows, scanned, mut v) }
+}

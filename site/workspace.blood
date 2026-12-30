@@ -4,6 +4,7 @@ Workspace {
     members: [
         "model",
         "catalog",
+        "discover",
         "ui",
         "wasm",
         "vitals",

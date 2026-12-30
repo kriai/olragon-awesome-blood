@@ -1,0 +1,34 @@
+/// `data/tasks.json`: things a reader wants to do, each with the entries that help.
+namespace discover
+
+/// An entry is named by "owner/name", or "owner/name/path" for a path inside a repository.
+@derive(std.Json)
+pub struct Task {
+    pub id: str
+    pub label: str
+    pub entries: Vec<str>
+}
+
+@derive(std.Json)
+pub struct Tasks {
+    pub tasks: Vec<Task>
+}
+
+pub fn parse_tasks(text: str) -> Tasks fails { std.json.Bad } {
+    std.json.decode<Tasks>(text)?
+}
+
+pub fn entry_key(e: catalog.Entry) -> str {
+    if e.path.is_empty() { e.repo.clone() } else { "${e.repo}/${e.path}" }
+}
+
+/// The keys of the entries of one task, in the task's order; empty for an unknown id.
+/// An entry belongs to the task when the list contains its `entry_key`.
+pub fn task_entries(t: Tasks, id: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..t.tasks.len() {
+        if t.tasks[i].id != id { continue }
+        for j in 0..t.tasks[i].entries.len() { out.push(t.tasks[i].entries[j].clone()) }
+    }
+    out
+}

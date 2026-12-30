@@ -1,0 +1,84 @@
+/// Which listed repositories gained the most stars lately.
+namespace discover
+
+priv const WINDOW_DAYS: i64 = 7i64
+priv const SHOWN: u64 = 5u64
+
+pub struct Rising {
+    pub repo: str
+    pub gained: u64
+}
+
+priv fn day_number(day: str) -> Option<i64> {
+    let parsed: Result<std.time.Date, std.Malformed> = try { std.time.parse_date(day)? }
+    if parsed is .Ok(date) { return .Some(std.time.days_from_civil(date)) }
+    .None
+}
+
+/// The newest day in any history, which stands for today.
+priv fn latest_day(history: [model.StarHistory]) -> i64 {
+    let latest = 0i64
+    for i in 0..history.len() {
+        for j in 0..history[i].points.len() {
+            let day = day_number(history[i].points[j].day) ?? 0i64
+            if day > latest { latest = day }
+        }
+    }
+    latest
+}
+
+/// Stars gained between the oldest and newest point of the last week; 0 with fewer than two
+/// points, or when stars were lost.
+priv fn gain(points: [model.StarPoint], since: i64) -> u64 {
+    let first: Option<u64> = .None
+    let last = 0u64
+    let count = 0u64
+    for i in 0..points.len() {
+        if (day_number(points[i].day) ?? 0i64) < since { continue }
+        if first is .None { first = .Some(points[i].stars) }
+        last = points[i].stars
+        count += 1u64
+    }
+    let start = first ?? 0u64
+    if count < 2u64 || last <= start { return 0u64 }
+    last - start
+}
+
+priv fn before(a: Rising, b: Rising) -> bool {
+    if a.gained != b.gained { return a.gained > b.gained }
+    a.repo < b.repo
+}
+
+/// The five repositories of `listed` that gained the most stars in the last seven days.
+pub fn trending(signals: model.Signals, listed: [str]) -> Vec<Rising> {
+    let since = latest_day(signals.history.view_of()) - WINDOW_DAYS
+    let out: Vec<Rising> = []
+    for i in 0..signals.history.len() {
+        let repo = signals.history[i].repo.clone()
+        if !listed_has(listed, repo) { continue }
+        let gained = gain(signals.history[i].points.view_of(), since)
+        if gained == 0u64 { continue }
+        let next = Rising { repo, gained }
+        // Insert in order, then keep the best.
+        let merged: Vec<Rising> = []
+        let placed = false
+        for j in 0..out.len() {
+            if !placed && before(next, out[j]) {
+                merged.push(Rising { repo: next.repo.clone(), gained: next.gained })
+                placed = true
+            }
+            merged.push(Rising { repo: out[j].repo.clone(), gained: out[j].gained })
+        }
+        if !placed { merged.push(Rising { repo: next.repo.clone(), gained: next.gained }) }
+        if merged.len() > SHOWN { let _ = merged.pop() ?? Rising { repo: "", gained: 0u64 } }
+        out = move merged
+    }
+    out
+}
+
+priv fn listed_has(listed: [str], repo: str) -> bool {
+    for i in 0..listed.len() {
+        if listed[i] == repo { return true }
+    }
+    false
+}

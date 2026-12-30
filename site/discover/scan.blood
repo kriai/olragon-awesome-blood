@@ -1,0 +1,67 @@
+/// `scan.json`: repositories found by code search that nobody has read yet.
+namespace discover
+
+pub const ISSUES_URL: str = "https://github.com/olragon/awesome-blood/issues/new"
+
+@derive(std.Json)
+pub struct Found {
+    pub repo: str
+    pub stars: u64 = 0u64
+    pub pushed: str = ""
+    pub desc: str = ""
+}
+
+@derive(std.Json)
+pub struct Scan {
+    /// The day of the search, "YYYY-MM-DD".
+    pub scanned: str
+    pub repos: Vec<Found>
+}
+
+pub fn parse_scan(text: str) -> Scan fails { std.json.Bad } {
+    std.json.decode<Scan>(text)?
+}
+
+priv const HEX: str = "0123456789ABCDEF"
+
+/// Percent-encodes everything but the unreserved characters of a URL.
+pub fn url_encode(text: str) -> str {
+    let out = ""
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        let plain = (b >= 48u8 && b <= 57u8) || (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || b == 45u8 || b == 46u8 || b == 95u8 || b == 126u8
+        if plain && b < 128u8 {
+            out.push_byte(b)
+        } else {
+            let high = (b / 16u8).to_u64()
+            let low = (b % 16u8).to_u64()
+            out.push("%")
+            out.push("${HEX[high..high + 1u64]}${HEX[low..low + 1u64]}")
+        }
+    }
+    out
+}
+
+/// A new issue on the list's repository, with the project already filled in.
+pub fn suggest_url(repo: str) -> str {
+    let title = url_encode("Add ${repo}")
+    let body = url_encode("Repository: https://github.com/${repo}\n\nWhat it does, in one line:\n")
+    "${ISSUES_URL}?title=${title}&body=${body}"
+}
+
+/// "30 Dec 2026" for "2026-12-30"; anything else unchanged.
+pub fn long_day(day: str) -> str {
+    let parsed: Result<std.time.Date, std.Malformed> = try { std.time.parse_date(day)? }
+    let parts = day.split("-")
+    if !(parsed is .Ok(_)) || parts.len() != 3u64 { return day.clone() }
+    let months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")
+    for i in 0..months.len() {
+        let number = if i < 9u64 { "0${i + 1u64}" } else { "${i + 1u64}" }
+        if parts[1u64] == number {
+            let d = parts[2u64].clone()
+            let shown = if d.starts_with("0") { "${d[1u64..d.len()]}" } else { d.clone() }
+            return "${shown} ${months[i]} ${parts[0u64]}"
+        }
+    }
+    day.clone()
+}

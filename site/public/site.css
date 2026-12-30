@@ -179,3 +179,21 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .diagram .beat-x, .diagram .beat-y { display: none; }
 }
+
+/* unit T: tasks, rising repositories, /scan */
+.tasks { margin-top: 32px; }
+.tasks ul { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.tasks a { display: inline-block; padding: 4px 0; }
+.rising { margin-top: 32px; max-width: 68ch; }
+.rising h2 { font-size: 20px; margin-bottom: 4px; }
+.rising ol { list-style: none; }
+.rising li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--venous); }
+.rising a { min-width: 0; overflow-wrap: anywhere; }
+.gained { font-family: var(--mono); color: var(--serum); white-space: nowrap; }
+.scan h1 { font-size: clamp(39px, 7vw, 76px); line-height: 0.95; }
+.found { margin-top: 32px; max-width: 68ch; }
+.found-item { padding: 16px 0; border-bottom: 1px solid var(--venous); }
+.found-item p { overflow-wrap: anywhere; }
+.found-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
+.found-stars { color: var(--dim); font-size: 14px; }
+.suggest { font-size: 14px; margin-top: 4px; }

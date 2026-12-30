@@ -1,0 +1,73 @@
+/// The HTML of the three pieces. Plain links, no script.
+namespace discover
+
+priv fn task_link(t: Task, mut v: web.View<web.Empty>) {
+    v.li { v => v.link("/?task=${t.id}") { v => v.text(t.label) } }
+}
+
+priv fn rising_item(name: str, repo: str, gained: u64, mut v: web.View<web.Empty>) {
+    v.li { v =>
+        v.link("https://github.com/${repo}") { v => v.text(name) }
+        let stars = if gained == 1u64 { "star" } else { "stars" }
+        v.span(class: "gained") { v => v.text("+${gained} ${stars}") }
+    }
+}
+
+/// The entry name of the first entry of a repository; the repository itself when unlisted.
+priv fn name_of(c: catalog.Catalog, repo: str) -> str {
+    for i in 0..c.entries.len() {
+        if c.entries[i].repo == repo { return catalog.entry_name(c.entries[i]) }
+    }
+    repo.clone()
+}
+
+/// What sits above the list: the tasks, then this week's risers when there are any.
+pub fn render_top(c: catalog.Catalog, t: Tasks, signals: model.Signals) -> str {
+    let listed: Vec<str> = []
+    for i in 0..c.entries.len() { listed.push(c.entries[i].repo.clone()) }
+    let rising = trending(signals, listed.view_of())
+    web.render_html { v =>
+        v.nav(class: "tasks", label: "Tasks") { v =>
+            v.ul { v =>
+                for i in 0..t.tasks.len() { task_link(t.tasks[i], mut v) }
+            }
+        }
+        if !rising.is_empty() {
+            v.section(class: "rising") { v =>
+                v.h2 { v => v.text("Gaining stars this week") }
+                v.el("ol") { v =>
+                    for i in 0..rising.len() {
+                        rising_item(name_of(c, rising[i].repo), rising[i].repo, rising[i].gained, mut v)
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn found_item(f: Found, mut v: web.View<web.Empty>) {
+    v.li(class: "found-item") { v =>
+        v.p(class: "found-head") { v =>
+            v.link("https://github.com/${f.repo}", class: "name") { v => v.text(f.repo) }
+            let stars = if f.stars == 1u64 { "star" } else { "stars" }
+            v.span(class: "found-stars") { v => v.text("${f.stars} ${stars}") }
+        }
+        if !f.desc.is_empty() {
+            v.p { v => v.text(f.desc) }
+        }
+        v.p(class: "suggest") { v =>
+            let label = "Suggest ${f.repo} for the list"
+            let href = suggest_url(f.repo)
+            v.link(href.clone(), label: label.clone()) { v => v.text("Suggest it") }
+        }
+    }
+}
+
+/// The rows of /scan.
+pub fn render_found(s: Scan) -> str {
+    web.render_html { v =>
+        v.ul(class: "found") { v =>
+            for i in 0..s.repos.len() { found_item(s.repos[i], mut v) }
+        }
+    }
+}
