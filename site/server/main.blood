@@ -62,8 +62,11 @@ priv fn load(config: siteconf.Config, root: str, assets: str, media: str) -> Loa
     let favicon = themed_favicon(std.sys.Fs.read_text("${assets_dir}/favicon.svg")?, config)
     let version = prepare_assets(assets_dir, favicon)?
     let found = load_discover(root, config)?
+    // A scan that was never run has no page, so nothing links one.
+    let served = config.clone()
+    if found.scan.is_empty() { served.scan = .None }
     let settings = Settings {
-        config: config.clone(), favicon, assets_dir, media_dir, version, entry_count: list.entries.len(),
+        config: move served, favicon, assets_dir, media_dir, version, entry_count: list.entries.len(),
         tasks: found.tasks.clone(), scan_html: found.scan.clone(), scanned: found.scanned.clone(),
     }
     Loaded { settings, list: move list, icons: move icons }

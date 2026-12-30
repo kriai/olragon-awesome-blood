@@ -47,6 +47,36 @@ pub struct Scan {
     pub what: str
 }
 
+/// One round of the comparison on /how.
+@derive(std.Json)
+pub struct Round {
+    pub round: str
+    pub theirs: str
+    pub ours: str
+    pub we_win: bool = false
+}
+
+/// The screenshot engine of this site's media job, and how it compares with a rival.
+@derive(std.Json)
+pub struct Engine {
+    /// The engine's box in the diagram, and the line under its name.
+    pub name: str
+    pub note: str
+    /// The paragraph up to the rival's name, which links to `url`, then the rest of it.
+    pub text: str
+    pub rival: str
+    pub url: str
+    pub after: str
+    pub rounds: Vec<Round>
+    pub footnote: str
+}
+
+/// What /how says that is true of this site only.
+@derive(std.Json)
+pub struct How {
+    pub engine: Option<Engine> = .None
+}
+
 /// An empty id leaves that service out.
 @derive(std.Json)
 pub struct Analytics {
@@ -68,6 +98,7 @@ pub struct Config {
     pub instrument: str = "vitals"
     pub share: Option<Share> = .None
     pub scan: Option<Scan> = .None
+    pub how: Option<How> = .None
     pub analytics: Analytics
 }
 
@@ -153,6 +184,11 @@ pub fn issues_url(c: Config) -> str { "${source_url(c)}/issues/new" }
 pub fn slug(c: Config) -> str {
     let labels = c.domain.split(".")
     labels[0u64].clone()
+}
+
+pub fn engine(c: Config) -> Option<Engine> {
+    if c.how is .Some(h) { return h.engine.clone() }
+    .None
 }
 
 /// Empty without a share signal.

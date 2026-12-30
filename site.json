@@ -14,5 +14,23 @@
   "instrument": "vitals",
   "share": {"label": "Blood", "ext": [".blood"]},
   "scan": {"query": "filename:package.blood", "what": "a Blood package file"},
+  "how": {"engine": {
+    "name": "our own headless browser",
+    "note": "(Zig on V8)",
+    "text": "Once a day, a small job visits every project's website and its post on X and takes a picture. It does that with our own headless browser engine, written in Zig on V8. We are currently losing a fight with ",
+    "rival": "Blood Browser",
+    "url": "https://bloodbrowser.context.dev",
+    "after": ", a whole browser written in Blood, and we would like to be honest about the score:",
+    "rounds": [
+      
+        {"round":"Start the program","theirs":"22 ms","ours":"81 ms","we_win":false},
+        {"round":"First tab ready","theirs":"1 ms","ours":"42 ms","we_win":false},
+        {"round":"Web platform test files passed","theirs":"1,026","ours":"712","we_win":false},
+        {"round":"Program size","theirs":"27 MB","ours":"about 70 MB","we_win":false},
+        {"round":"Memory on a busy shop page","theirs":"315 MB","ours":"78 MB","we_win":true}
+    
+    ],
+    "footnote": "Measured 28 Dec 2026, both engines on the same machine, the same pages. We win the memory round and we tell ourselves that memory is the round that counts. Blood Browser has not been told this. Rematch pending."
+  }},
   "analytics": {"ga4": "G-3WS9YQMSPQ", "vapp": "awesome-blood"}
 }

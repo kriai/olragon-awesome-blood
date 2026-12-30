@@ -19,7 +19,10 @@ if [ "${1:-}" = "second" ]; then
   cp testdata/second/site.json "$ROOT/site.json"
   cp testdata/second/entries.json "$ROOT/data/entries.json"
   cp -R ../assets "$ROOT/assets"
+  # An empty manifest, so /how is checked with everything it says about pictures.
   MEDIA_DIR="$TMP/media"
+  mkdir -p "$MEDIA_DIR"
+  echo '{"entries":[]}' >"$MEDIA_DIR/manifest.json"
   bun scripts/contrast.ts "$ROOT/site.json"
 fi
 PORT="${1:-$PORT}"
@@ -31,6 +34,7 @@ ORIGIN="https://$(field domain)"
 INSTRUMENT=$(field instrument)
 COUNTED=$(field analytics.vapp)
 SCAN=$(field scan)
+ENGINE=$(field how.engine.url)
 PAGES="/ /how"
 [ "$INSTRUMENT" = none ] || PAGES="/ /vitals /how"
 [ -z "$SCAN" ] || PAGES="$PAGES /scan"
@@ -101,7 +105,7 @@ curl -s "$BASE/how" >"$TMP/how.html"
 grep -q 'Requests since start' "$TMP/how.html" || fail "no live numbers on /how"
 # The screenshot engine is on /how only where the media job has run.
 if [ -f "${MEDIA_DIR:-$PWD/.media-local}/manifest.json" ]; then
-  grep -q 'https://bloodbrowser.context.dev' "$TMP/how.html" || fail "no screenshot engine piece on /how"
+  [ -z "$ENGINE" ] || grep -q "$ENGINE" "$TMP/how.html" || fail "no screenshot engine piece on /how"
 else
   ! grep -q 'media job\|headless browser' "$TMP/how.html" || fail "/how claims a media job that has not run"
 fi
@@ -170,5 +174,6 @@ if [ "$ROOT" != .. ]; then
   for path in / /changes /llms.txt /feed.xml /sitemap.xml /robots.txt /nope; do
     ! curl -s "$BASE$path" | grep -qiE 'blood|olragon|G-3WS9YQMSPQ|vapp analytics' || { curl -s "$BASE$path" | grep -oiE '.{60}(blood|olragon|G-3WS9|vapp analytics).{60}' | head -5; fail "$path names the first list"; }
   done
+  ! grep -qiE 'blood ?browser|zig on v8|debian 13 virtual' "$TMP/how.html" || fail "/how tells the first list's story"
   echo "ok nothing names the first list"
 fi

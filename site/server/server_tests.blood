@@ -25,7 +25,15 @@ priv fn how_html(media: bool) -> str needs { std.sys.Fs } {
     let parsed: Result<siteconf.Config, std.json.Bad> = try { siteconf.parse(text)? }
     let .Some(config) = parsed.ok() else { return "" }
     let settings = Settings { config: config.clone(), favicon: "", assets_dir: "", media_dir: "", version: "v", entry_count: 0u64, tasks: discover.Tasks { tasks: [] }, scan_html: "", scanned: "" }
-    provide { Site.Fixed(settings) } { how_page(model.Figures {}, media) }
+    provide { Site.Fixed(settings) } { how_page(model.Figures {}, media, "") }
+}
+
+test "/how says of the machine what was read" {
+    assert parse_os_name("NAME=x\nPRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n") == "Debian GNU/Linux 13 (trixie)"
+    assert parse_os_name("") == ""
+    assert machine_line("Debian", 1u64) == "Debian with 1 processor."
+    assert machine_line("", 2u64) == "A machine with 2 processors."
+    assert machine_line("", 0u64) == ""
 }
 
 test "/how says nothing about pictures before the media job has run" {

@@ -36,10 +36,12 @@ priv fn plain(move body: str, content_type: str, cache: str) -> http.Response {
 }
 
 /// The page states its own size, so it is drawn once to be measured and once to be sent.
-priv fn how_response() -> str needs { Site, Figures, Listing } {
+priv fn how_response() -> str needs { Site, Figures, Listing, History, std.sys.Fs } {
     let media = Listing.has_media()
-    Figures.set_page_size(std.compress.gzip.compress_level(std.bytes.of_str(how_page(Figures.read(), media)).view_of(), 6u8).len())
-    how_page(Figures.read(), media)
+    let os = parse_os_name(std.sys.Fs.read_text("/etc/os-release") ?? "")
+    let machine = machine_line(os, History.snapshot().now.cores.len())
+    Figures.set_page_size(std.compress.gzip.compress_level(std.bytes.of_str(how_page(Figures.read(), media, machine)).view_of(), 6u8).len())
+    how_page(Figures.read(), media, machine)
 }
 
 priv fn robots(origin: str) -> str { "User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n" }

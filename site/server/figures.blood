@@ -45,6 +45,25 @@ pub fn parse_resident(status: str) -> u64 {
     0u64
 }
 
+/// `PRETTY_NAME` of /etc/os-release, without its quotes; empty when there is none.
+pub fn parse_os_name(os_release: str) -> str {
+    let lines = os_release.split("\n")
+    for i in 0..lines.len() {
+        if !lines[i].starts_with("PRETTY_NAME=") { continue }
+        let value = lines[i].replace("PRETTY_NAME=", "").replace("\"", "")
+        return value.trim().clone()
+    }
+    ""
+}
+
+/// The sentence /how says about the machine, from what was read; empty when nothing was.
+pub fn machine_line(os: str, processors: u64) -> str {
+    if processors == 0u64 { return if os.is_empty() { "" } else { "${os}." } }
+    let count = if processors == 1u64 { "1 processor" } else { "${processors} processors" }
+    let name = if os.is_empty() { "A machine" } else { os.clone() }
+    "${name} with ${count}."
+}
+
 priv fn binary_len() -> u64 needs { std.sys.Fs } {
     let found: Result<u64, std.sys.IoError> = try {
         let path = std.sys.Fs.read_link("/proc/self/exe")?

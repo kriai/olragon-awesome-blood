@@ -38,7 +38,7 @@ priv fn joined(parts: [str]) -> str {
     out
 }
 
-priv fn wide(site: str, binary: str, media: bool, counted: bool) -> str {
+priv fn wide(site: str, binary: str, media: bool, counted: bool, engine: Option<siteconf.Engine>) -> str {
     let data = if media { "entries.json and media" } else { "entries.json" }
     let body = [
         box(10u64, 70u64, 130u64, 60u64, "box", "you", ""),
@@ -62,15 +62,15 @@ priv fn wide(site: str, binary: str, media: bool, counted: bool) -> str {
     ]
     let picture = [
         box(450u64, 270u64, 240u64, 56u64, "box", "media job", "once a day"),
-        box(750u64, 270u64, 280u64, 56u64, "box", "our own headless browser", "(Zig on V8)"),
-        wire("M690 298H750", 750u64, 298u64),
+        engine_box(engine, 750u64, 270u64, 280u64, 56u64),
+        when(engine is .Some(_), wire("M690 298H750", 750u64, 298u64)),
         wire("M570 270V245H910V208", 910u64, 208u64),
     ]
     if media { return svg("wide", "0 0 1040 340", media, counted, "${joined(body)}${joined(picture)}") }
     svg("wide", "0 0 1040 220", media, counted, joined(body))
 }
 
-priv fn tall(site: str, binary: str, media: bool, counted: bool) -> str {
+priv fn tall(site: str, binary: str, media: bool, counted: bool, engine: Option<siteconf.Engine>) -> str {
     let data = if media { "entries.json and media" } else { "entries.json" }
     let body = [
         box(90u64, 10u64, 180u64, 50u64, "box", "you", ""),
@@ -92,12 +92,19 @@ priv fn tall(site: str, binary: str, media: bool, counted: bool) -> str {
     ]
     let picture = [
         box(80u64, 500u64, 260u64, 50u64, "box", "media job", "once a day"),
-        box(80u64, 590u64, 260u64, 50u64, "box", "our own headless browser", "(Zig on V8)"),
-        wire("M180 550V590", 180u64, 590u64),
+        engine_box(engine, 80u64, 590u64, 260u64, 50u64),
+        when(engine is .Some(_), wire("M180 550V590", 180u64, 590u64)),
         wire("M340 525H352V440H340", 340u64, 440u64),
     ]
-    if media { return svg("tall", "0 0 360 650", media, counted, "${joined(body)}${joined(picture)}") }
+    let height = if engine is .Some(_) { "0 0 360 650" } else { "0 0 360 560" }
+    if media { return svg("tall", height, media, counted, "${joined(body)}${joined(picture)}") }
     svg("tall", "0 0 360 470", media, counted, joined(body))
+}
+
+/// Nothing without an engine of this site's own.
+priv fn engine_box(engine: Option<siteconf.Engine>, x: u64, y: u64, w: u64, h: u64) -> str {
+    if engine is .Some(e) { return box(x, y, w, h, "box", e.name, e.note) }
+    ""
 }
 
 priv fn piece(mut v: web.View<web.Empty>, term: str, text: str) {
@@ -123,36 +130,35 @@ priv fn column(mut v: web.View<web.Empty>, title: str, class: str) {
     }
 }
 
-/// Copy from docs/design/polish.md, "The screenshot engine".
-priv fn screenshots(mut v: web.View<web.Empty>) {
+/// The words and the numbers are site.json's `how.engine`.
+priv fn screenshots(e: siteconf.Engine, mut v: web.View<web.Empty>) {
     v.el("dt") { v => v.text("Screenshots") }
     v.el("dd") { v =>
         v.p { v =>
-            v.text("Once a day, a small job visits every project's website and its post on X and takes a picture. It does that with our own headless browser engine, written in Zig on V8. We are currently losing a fight with ")
-            v.link("https://bloodbrowser.context.dev") { v => v.text("Blood Browser") }
-            v.text(", a whole browser written in Blood, and we would like to be honest about the score:")
+            v.text(e.text.clone())
+            v.link(e.url.clone()) { v => v.text(e.rival.clone()) }
+            v.text(e.after.clone())
         }
         v.el("table", class: "score") { v =>
             v.el("thead") { v =>
                 v.el("tr") { v =>
                     column(mut v, "Round", "")
-                    column(mut v, "Blood Browser", "num")
+                    column(mut v, e.rival, "num")
                     column(mut v, "Ours", "num")
                 }
             }
             v.el("tbody") { v =>
-                score_row(mut v, "Start the program", "22 ms", "81 ms", false)
-                score_row(mut v, "First tab ready", "1 ms", "42 ms", false)
-                score_row(mut v, "Web platform test files passed", "1,026", "712", false)
-                score_row(mut v, "Program size", "27 MB", "about 70 MB", false)
-                score_row(mut v, "Memory on a busy shop page", "315 MB", "78 MB", true)
+                for i in 0..e.rounds.len() {
+                    let r = e.rounds[i].clone()
+                    score_row(mut v, r.round, r.theirs, r.ours, r.we_win)
+                }
             }
         }
-        v.p { v => v.text("Measured 28 Dec 2026, both engines on the same machine, the same pages. We win the memory round and we tell ourselves that memory is the round that counts. Blood Browser has not been told this. Rematch pending.") }
+        v.p { v => v.text(e.footnote.clone()) }
     }
 }
 
-priv fn pieces(media: bool, counted: bool, mut v: web.View<web.Empty>) {
+priv fn pieces(media: bool, counted: bool, engine: Option<siteconf.Engine>, machine: str, mut v: web.View<web.Empty>) {
     v.el("dl", class: "pieces") { v =>
         piece(mut v, "Blood", "The language the whole server is written in, compiled to one native binary.")
         piece(mut v, "blood-web", "Pages in tiers: tier 0 is plain HTML with no script, tier 1 adds a tiny script for taps, and tier 2 adds a WebAssembly island for what moves.")
@@ -162,28 +168,29 @@ priv fn pieces(media: bool, counted: bool, mut v: web.View<web.Empty>) {
         if counted { piece(mut v, "vApp Analytics", "Visitor totals, fetched every 30 seconds with a read-only key.") }
         if media {
             piece(mut v, "The media job", "A second Blood program that collects the pictures and videos of every project once a day.")
-            screenshots(mut v)
+            if engine is .Some(e) { screenshots(e, mut v) }
         }
-        piece(mut v, "The machine", "A small Debian 13 virtual machine with one processor.")
+        if !machine.is_empty() { piece(mut v, "The machine", machine) }
     }
 }
 
-priv fn how_body(config: siteconf.Config, f: model.Figures, media: bool, wasm: str, mut v: web.View<web.Empty>) {
+priv fn how_body(config: siteconf.Config, f: model.Figures, media: bool, machine: str, wasm: str, mut v: web.View<web.Empty>) {
     let site = siteconf.slug(config)
+    let engine = siteconf.engine(config)
     let counted = !config.analytics.vapp.is_empty()
     let binary = if f.binary == 0u64 { "one binary" } else { "one binary, ${ui.bytes(f.binary)}" }
     v.main_el(class: "how") { v =>
         v.p(class: "back") { v => v.link("/") { v => v.text(config.name) } }
         v.h1 { v => v.text("HOW") }
         v.p(class: "lead") { v => v.text("One Blood binary serves every page you see here, and reads the machine it runs on.") }
-        v.html(web.Html.trusted("${wide(site, binary, media, counted)}${tall(site, binary, media, counted)}"))
+        v.html(web.Html.trusted("${wide(site, binary, media, counted, engine.clone())}${tall(site, binary, media, counted, engine.clone())}"))
         v.section(class: "block") { v =>
             v.h2 { v => v.text("The numbers, live") }
             v.island(web.Part.with(ui.figures_part(), f.clone()), src: wasm)
         }
         v.section(class: "block") { v =>
             v.h2 { v => v.text("The pieces") }
-            pieces(media, counted, mut v)
+            pieces(media, counted, engine, machine, mut v)
         }
         v.section(class: "block") { v =>
             v.h2 { v => v.text("What it does not use") }
@@ -199,7 +206,8 @@ priv fn how_body(config: siteconf.Config, f: model.Figures, media: bool, wasm: s
     footer(config, mut v)
 }
 
-pub fn how_page(f: model.Figures, media: bool) -> str needs { Site } {
+/// `machine` is what the server read about the machine it runs on; empty says nothing.
+pub fn how_page(f: model.Figures, media: bool, machine: str) -> str needs { Site } {
     let version = Site.version()
     let wasm = asset_url(version, "island.wasm")
     let config = Site.config()
@@ -208,5 +216,5 @@ pub fn how_page(f: model.Figures, media: bool) -> str needs { Site } {
         description: "One Blood binary serves this site and reads the machine it runs on: the request path, its live numbers and its pieces.",
         path: "/how",
     }
-    document(version, meta) { v => how_body(config, f, media, wasm, mut v) }
+    document(version, meta) { v => how_body(config, f, media, machine, wasm, mut v) }
 }

@@ -50,16 +50,20 @@ for (const f of ["awesome-blood", "awesome-blood-media"]) await Bun.write(`${out
 for (const f of ["server", "media", "awesome-blood", "awesome-blood-media"]) chmodSync(`${out}/${f}`, 0o755);
 await Bun.write(`${out}/site.json`, Bun.file(`${src}/site.json`));
 await Bun.write(`${out}/data/entries.json`, Bun.file(`${src}/data/entries.json`));
-await Bun.write(`${out}/data/tasks.json`, Bun.file(`${src}/data/tasks.json`));
-await Bun.write(`${out}/data/scan.json`, Bun.file(`${clean}data/scan.json`));
-// The signals job's output is not committed: ship the last one read on this machine.
-const signals = Bun.file(`${site}data/signals.json`);
-if (await signals.exists()) {
-  await Bun.write(`${out}/data/signals.json`, signals);
-  // The job writes it for its owner only; the service may run as another user.
-  chmodSync(`${out}/data/signals.json`, 0o644);
+// A list may have none of these; the server leaves out what has no file.
+const optional = {
+  "tasks.json": `${src}/data/tasks.json`,
+  "scan.json": `${clean}data/scan.json`,
+  // The signals job's output is not committed: ship the last one read on this machine.
+  "signals.json": `${site}data/signals.json`,
+  "changes.json": `${src}/data/changes.json`,
+};
+for (const [name, from] of Object.entries(optional)) {
+  if (!(await Bun.file(from).exists())) continue;
+  await Bun.write(`${out}/data/${name}`, Bun.file(from));
+  // The signals job writes its file for its owner only; the service may run as another user.
+  chmodSync(`${out}/data/${name}`, 0o644);
 }
-await Bun.write(`${out}/data/changes.json`, Bun.file(`${src}/data/changes.json`));
 for (const f of ["globe.svg", "github.svg", "x.svg"]) await Bun.write(`${out}/assets/${f}`, Bun.file(`${src}/assets/${f}`));
 // The release is read-only on the server, so the compressed siblings are made here.
 for (const f of readdirSync(`${clean}dist`, { withFileTypes: true })) {
