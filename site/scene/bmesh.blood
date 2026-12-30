@@ -1,0 +1,137 @@
+/// The binary model file. Little-endian:
+///
+///   "BMSH", u16 version = 1, u16 flags = 0, u32 layers, u32 meshes
+///   layer table: u8 id, u8 on, u16 name length, name
+///   part table:  u16 name length, name, u8 layer, u8 0, u32 rgb, f32 min[3], f32 max[3],
+///                u32 vertices, u32 indices
+///   arrays, part by part: u16 pos[3 * vertices], i8 nrm[2 * vertices], u32 idx[indices]
+namespace scene
+
+pub const BMESH_VERSION: u16 = 1u16
+
+/// Why a `.bmesh` file cannot be read.
+@derive(Copy, Eq, Show)
+pub enum BadModel { Magic, Version, Truncated, Text, Index { mesh: u64 } }
+
+priv fn push_name(mut b: std.bytes.Bytes, s: str) {
+    b.push_u16_le(s.len().to_u16())
+    b.push_str(s)
+}
+
+priv fn push_f32(mut b: std.bytes.Bytes, v: f32) {
+    b.push_u32_le(std.f32.to_bits(v))
+}
+
+pub fn encode_bmesh(m: Model) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    b.push_str("BMSH")
+    b.push_u16_le(BMESH_VERSION)
+    b.push_u16_le(0u16)
+    b.push_u32_le(m.layers.len().to_u32())
+    b.push_u32_le(m.meshes.len().to_u32())
+    for l in m.layers {
+        b.push_byte(l.id)
+        b.push_byte(if l.on { 1u8 } else { 0u8 })
+        push_name(mut b, l.name)
+    }
+    for mesh in m.meshes {
+        push_name(mut b, mesh.name)
+        b.push_byte(mesh.layer)
+        b.push_byte(0u8)
+        b.push_u32_le(mesh.rgb)
+        for k in 0..3u64 { push_f32(mut b, mesh.bbox_min[k]) }
+        for k in 0..3u64 { push_f32(mut b, mesh.bbox_max[k]) }
+        b.push_u32_le(mesh.vertex_count().to_u32())
+        b.push_u32_le(mesh.idx.len().to_u32())
+    }
+    for mesh in m.meshes {
+        for p in mesh.pos { b.push_u16_le(p) }
+        for n in mesh.nrm { b.push_byte(n.to_u8()) }
+        for i in mesh.idx { b.push_u32_le(i) }
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+priv fn u8_of(mut r: std.bytes.Reader) -> u8 fails { BadModel } {
+    let .Some(v) = r.u8() else { fail BadModel.Truncated }
+    v
+}
+
+priv fn u16_of(mut r: std.bytes.Reader) -> u16 fails { BadModel } {
+    let .Some(v) = r.u16_le() else { fail BadModel.Truncated }
+    v
+}
+
+priv fn u32_of(mut r: std.bytes.Reader) -> u32 fails { BadModel } {
+    let .Some(v) = r.u32_le() else { fail BadModel.Truncated }
+    v
+}
+
+priv fn name_of(mut r: std.bytes.Reader) -> str fails { BadModel } {
+    let n = u16_of(mut r)?
+    let .Some(bytes) = r.take(n.to_u64()) else { fail BadModel.Truncated }
+    let got = try { std.text.from_utf8_slice(bytes)? }
+    let .Ok(s) = move got else { fail BadModel.Text }
+    s
+}
+
+priv fn f32_of(mut r: std.bytes.Reader) -> f32 fails { BadModel } {
+    std.f32.from_bits(u32_of(mut r)?)
+}
+
+priv struct Part {
+    mesh: Mesh
+    verts: u64
+    indices: u64
+}
+
+pub fn decode_bmesh(data: [u8]) -> Model fails { BadModel } {
+    let r = std.bytes.Reader.new(data)
+    let .Some(magic) = r.take(4u64) else { fail BadModel.Magic }
+    if magic[0u64] != 0x42u8 || magic[1u64] != 0x4du8 || magic[2u64] != 0x53u8 || magic[3u64] != 0x48u8 {
+        fail BadModel.Magic
+    }
+    if u16_of(mut r)? != BMESH_VERSION { fail BadModel.Version }
+    let _flags = u16_of(mut r)?
+    let layer_count = u32_of(mut r)?
+    let mesh_count = u32_of(mut r)?
+
+    let layers: Vec<Layer> = []
+    for _i in 0..layer_count {
+        let id = u8_of(mut r)?
+        let on = u8_of(mut r)? != 0u8
+        let name = name_of(mut r)?
+        layers.push(Layer { id, name: move name, on })
+    }
+    let parts: Vec<Part> = []
+    for _i in 0..mesh_count {
+        let name = name_of(mut r)?
+        let layer = u8_of(mut r)?
+        let _pad = u8_of(mut r)?
+        let rgb = u32_of(mut r)?
+        let lo: [f32; 3] = [f32_of(mut r)?, f32_of(mut r)?, f32_of(mut r)?]
+        let hi: [f32; 3] = [f32_of(mut r)?, f32_of(mut r)?, f32_of(mut r)?]
+        let verts = u32_of(mut r)?.to_u64()
+        let indices = u32_of(mut r)?.to_u64()
+        parts.push(Part {
+            mesh: Mesh { name: move name, layer, rgb, bbox_min: lo, bbox_max: hi, pos: [], nrm: [], idx: [] },
+            verts,
+            indices,
+        })
+    }
+    let meshes: Vec<Mesh> = []
+    for part in move parts {
+        let Part { mesh, verts, indices } = move part
+        // A lying count must not reserve memory the file cannot hold.
+        if verts * 8u64 + indices * 4u64 > r.remaining() || indices % 3u64 != 0u64 { fail BadModel.Truncated }
+        for _i in 0..(verts * 3u64) { mesh.pos.push(u16_of(mut r)?) }
+        for _i in 0..(verts * 2u64) { mesh.nrm.push(u8_of(mut r)?.to_i8()) }
+        for _i in 0..indices {
+            let at = u32_of(mut r)?
+            if at.to_u64() >= verts { fail BadModel.Index { mesh: meshes.len() } }
+            mesh.idx.push(at)
+        }
+        meshes.push(move mesh)
+    }
+    Model { meshes: move meshes, layers: move layers }
+}

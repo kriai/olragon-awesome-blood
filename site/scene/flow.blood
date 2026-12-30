@@ -1,0 +1,264 @@
+/// The circulation: a directed graph laid on the model, and the cells that travel it.
+///
+/// Edges point the way blood flows. The loop is in the graph itself: the venae cavae end in the right
+/// atrium, the right ventricle leads to the lungs, the lungs to the left atrium, and the left
+/// ventricle to the aorta, so a cell that follows the arrows takes both circuits in turn.
+namespace scene
+
+@derive(Copy, Eq, Show, std.Json, web.Wire)
+pub enum NodeKind { Chamber, Lung, Bed, Joint }
+
+@derive(Eq, Show)
+pub struct Node {
+    pub id: u32
+    pub name: str
+    pub p: [f32; 3]
+    pub kind: NodeKind
+}
+
+/// A node as `flow.json` and the island's wire hold it: neither codec has fixed-size arrays, so
+/// `p` is a list there.
+@derive(std.Json, web.Wire)
+priv struct NodeText {
+    id: u32
+    name: str
+    p: Vec<f32>
+    kind: NodeKind
+}
+
+priv fn Node.to_text(n: Node) -> NodeText {
+    let p: Vec<f32> = [n.p[0u64], n.p[1u64], n.p[2u64]]
+    NodeText { id: n.id, name: n.name.clone(), p: move p, kind: n.kind }
+}
+
+priv fn NodeText.to_node(move t: NodeText) -> Node fails { std.json.Bad } {
+    if t.p.len() != 3u64 {
+        fail std.json.Bad { at: 0u64, expected: "three numbers", found: .OpenList, field: .Some("p") }
+    }
+    Node { id: t.id, name: t.name.clone(), p: [t.p[0u64], t.p[1u64], t.p[2u64]], kind: t.kind }
+}
+
+impl std.Json for Node {
+    fn to_json(x: Node, mut out: [u8], mut at: u64) {
+        std.Json.to_json(x.to_text(), mut out, mut at)
+    }
+
+    fn from_json(bytes: [u8], mut at: u64) -> Node fails { std.json.Bad } {
+        std.Json.from_json<NodeText>(bytes, mut at)?.to_node()?
+    }
+
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> Node fails { std.json.Bad } {
+        std.Json.from_json_at<NodeText>(bytes, mut at, depth)?.to_node()?
+    }
+
+    fn absent() -> Node fails { std.json.Bad } {
+        std.Json.absent<NodeText>()?.to_node()?
+    }
+}
+
+impl web.Wire for Node {
+    fn schema() -> u64 { web.Wire.schema<NodeText>() }
+
+    fn put(x: Node, mut out: web.WireOut) {
+        web.Wire.put(x.to_text(), mut out)
+    }
+
+    fn take(mut src: web.WireIn) -> Node fails { web.WireError } {
+        let t = web.Wire.take<NodeText>(mut src)?
+        if t.p.len() != 3u64 { fail web.WireError.BadData }
+        Node { id: t.id, name: t.name.clone(), p: [t.p[0u64], t.p[1u64], t.p[2u64]], kind: t.kind }
+    }
+}
+
+@derive(Copy, Eq, Show, std.Json, web.Wire)
+pub enum EdgeKind { Artery, Vein, Pulmonary }
+
+/// A vessel from node `a` to node `b` (both are `Node.id`), of radius `r_mm`.
+@derive(Copy, Eq, Show, std.Json, web.Wire)
+pub struct Edge {
+    pub a: u32
+    pub b: u32
+    pub kind: EdgeKind
+    pub r_mm: f32
+}
+
+@derive(Eq, Show, std.Json, web.Wire)
+pub struct Flow {
+    pub nodes: Vec<Node>
+    pub edges: Vec<Edge>
+}
+
+/// One cell: the edge it is on (an index into `Flow.edges`), how far along it is (0..1), and how much
+/// oxygen it carries (`O2_LOW`..1).
+@derive(Copy, Eq, Show, std.Json, web.Wire)
+pub struct Cell {
+    pub edge: u32
+    pub t: f32
+    pub o2: f32
+}
+
+/// The cells, the heart rate, where the heart is in its cycle (0..1) and the random state that picks
+/// a branch. The same seed and the same ticks give the same cells.
+@derive(Eq, Show, std.Json, web.Wire)
+pub struct Blood {
+    pub bpm: f32
+    pub particles: Vec<Cell>
+    pub phase: f32
+    pub rng: u64
+}
+
+pub const O2_LOW: f32 = 0.2
+/// The share of an edge, next to a bed or a lung, over which gas is exchanged.
+priv const EXCHANGE: f32 = 0.4
+
+/// The index in `nodes` of the node with this id.
+pub fn Flow.node_index(f: Flow, id: u32) -> Option<u64> {
+    for i in 0..f.nodes.len() {
+        if f.nodes[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+/// The length of an edge in millimetres; zero when a node is missing.
+pub fn Flow.length(f: Flow, e: Edge) -> f32 {
+    let .Some(a) = f.node_index(e.a) else { return 0.0 }
+    let .Some(b) = f.node_index(e.b) else { return 0.0 }
+    let dx = f.nodes[b].p[0u64] - f.nodes[a].p[0u64]
+    let dy = f.nodes[b].p[1u64] - f.nodes[a].p[1u64]
+    let dz = f.nodes[b].p[2u64] - f.nodes[a].p[2u64]
+    std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+}
+
+priv fn Flow.kind_of(f: Flow, id: u32) -> NodeKind {
+    let .Some(i) = f.node_index(id) else { return .Joint }
+    f.nodes[i].kind
+}
+
+/// The next 64 random bits (splitmix64).
+@overflow(wrap)
+priv fn next_rand(mut state: u64) -> u64 {
+    state = state + 0x9e3779b97f4a7c15u64
+    let z = state
+    z = (z ^ (z >> 30u32)) * 0xbf58476d1ce4e5b9u64
+    z = (z ^ (z >> 27u32)) * 0x94d049bb133111ebu64
+    z ^ (z >> 31u32)
+}
+
+priv fn unit_rand(mut state: u64) -> f32 {
+    (next_rand(mut state) >> 40u32).to_f32() / 16777216.0
+}
+
+/// The oxygen a cell has where it sits, for a cell placed without a history: poor in the veins and
+/// on the way to the lungs, rich elsewhere.
+priv fn rest_o2(f: Flow, e: Edge) -> f32 {
+    match e.kind {
+        .Vein => O2_LOW,
+        .Artery => 1.0,
+        .Pulmonary => if f.kind_of(e.a) is .Lung { 1.0 } else { O2_LOW },
+    }
+}
+
+/// `count` cells spread over the vessels, longer vessels holding more.
+pub fn Blood.seed(flow: Flow, bpm: f32, count: u32, seed: u64) -> Blood {
+    let b = Blood { bpm, particles: [], phase: 0.0, rng: seed }
+    let total: f32 = 0.0
+    for e in flow.edges { total += flow.length(e) }
+    if total <= 0.0 { return b }
+    for i in 0..count {
+        let at = (i.to_f32() + unit_rand(mut b.rng)) / count.to_f32() * total
+        let before: f32 = 0.0
+        for k in 0..flow.edges.len() {
+            let len = flow.length(flow.edges[k])
+            if len > 0.0 && (at < before + len || k + 1u64 == flow.edges.len()) {
+                let t = std.f32.clamp((at - before) / len, 0.0, 1.0)
+                b.particles.push(Cell { edge: k.to_u32(), t, o2: rest_o2(flow, flow.edges[k]) })
+                break
+            }
+            before += len
+        }
+    }
+    b
+}
+
+/// How much faster than its mean a vessel flows at `phase`: a surge while the ventricles contract
+/// (the first 35% of the cycle), strong in arteries, faint in veins.
+pub fn pulse(kind: EdgeKind, phase: f32) -> f32 {
+    let beat: f32 = if phase < 0.35 { std.f32.sin(phase / 0.35 * std.f32.PI) } else { 0.0 }
+    match kind {
+        .Artery => 0.5 + 2.2 * beat,
+        .Pulmonary => 0.6 + 1.6 * beat,
+        .Vein => 0.85 + 0.3 * beat,
+    }
+}
+
+priv fn speed_mm_s(kind: EdgeKind) -> f32 {
+    match kind {
+        .Artery => 260.0,
+        .Pulmonary => 200.0,
+        .Vein => 150.0,
+    }
+}
+
+/// The edge a cell takes after node `id`: wider vessels take more cells, by r squared.
+priv fn pick_edge(f: Flow, id: u32, mut rng: u64) -> Option<u64> {
+    let total: f32 = 0.0
+    for e in f.edges {
+        if e.a == id { total += e.r_mm * e.r_mm }
+    }
+    if total <= 0.0 { return .None }
+    let at = unit_rand(mut rng) * total
+    let seen: f32 = 0.0
+    let last: Option<u64> = .None
+    for k in 0..f.edges.len() {
+        let e = f.edges[k]
+        if e.a != id { continue }
+        seen += e.r_mm * e.r_mm
+        last = .Some(k)
+        if at < seen { break }
+    }
+    last
+}
+
+/// Oxygen after moving from `t0` to `t1` of edge `e`: lost near a bed, gained near a lung, in
+/// proportion to the distance covered there, so it does not depend on the frame rate.
+priv fn exchange(f: Flow, e: Edge, o2: f32, t0: f32, t1: f32) -> f32 {
+    let from = f.kind_of(e.a)
+    let to = f.kind_of(e.b)
+    let near_a = std.f32.max(0.0, std.f32.min(t1, EXCHANGE) - t0)
+    let near_b = std.f32.max(0.0, t1 - std.f32.max(t0, 1.0 - EXCHANGE))
+    let change: f32 = 0.0
+    if from is .Bed { change -= near_a }
+    if to is .Bed { change -= near_b }
+    if from is .Lung { change += near_a }
+    if to is .Lung { change += near_b }
+    std.f32.clamp(o2 + change / EXCHANGE * (1.0 - O2_LOW) * 0.6, O2_LOW, 1.0)
+}
+
+/// Moves every cell by `dt` seconds and the heart with them. A cell that reaches the end of a vessel
+/// goes on into one that starts there; where none does, it starts over on the first vessel.
+pub fn tick(flow: Flow, mut blood: Blood, dt: f32) {
+    if dt <= 0.0 { return }
+    let beats = blood.phase + dt * std.f32.max(blood.bpm, 0.0) / 60.0
+    blood.phase = beats - std.f32.floor(beats)
+    let edges = flow.edges.len()
+    if edges == 0u64 { return }
+    for cell in mut blood.particles {
+        if cell.edge.to_u64() >= edges {
+            cell.edge = 0u32
+            cell.t = 0.0
+        }
+        let e = flow.edges[cell.edge.to_u64()]
+        let len = flow.length(e)
+        let step = if len <= 0.0 { 1.0 } else { speed_mm_s(e.kind) * pulse(e.kind, blood.phase) * dt / len }
+        let t1 = cell.t + step
+        cell.o2 = exchange(flow, e, cell.o2, cell.t, std.f32.min(t1, 1.0))
+        if t1 < 1.0 {
+            cell.t = t1
+        } else {
+            // What is left of the step is dropped: a tick never skips a whole vessel.
+            let next = pick_edge(flow, e.b, mut blood.rng) ?? 0u64
+            cell.edge = next.to_u32()
+            cell.t = 0.0
+        }
+    }
+}

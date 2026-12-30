@@ -1,0 +1,129 @@
+/// The scene contract: what the converter writes and the renderer and the editor read.
+///
+/// Model space, shared by meshes and flow nodes: millimetres, +z up, +y toward the back of the body,
+/// +x the body's left. That is BodyParts3D's own space, so its coordinates pass through unchanged.
+/// A view with yaw 0 looks along +y, at the front of the body.
+/// Triangles are counter-clockwise seen from outside.
+namespace scene
+
+/// One anatomical part. `pos` holds x, y, z per vertex quantized to the bbox (0 is `bbox_min`,
+/// 65535 is `bbox_max`), `nrm` an octahedral pair per vertex, `idx` three vertices per triangle.
+pub struct Mesh {
+    pub name: str
+    pub layer: u8
+    /// 0xRRGGBB.
+    pub rgb: u32
+    pub bbox_min: [f32; 3]
+    pub bbox_max: [f32; 3]
+    pub pos: Vec<u16>
+    pub nrm: Vec<i8>
+    pub idx: Vec<u32>
+}
+
+/// A group of meshes that is shown or hidden together. `id` is below 32: it is a bit in
+/// `View.layers_on`.
+@derive(Eq, Show, std.Json, web.Wire)
+pub struct Layer {
+    pub id: u8
+    pub name: str
+    pub on: bool
+}
+
+pub struct Model {
+    pub meshes: Vec<Mesh>
+    pub layers: Vec<Layer>
+}
+
+/// What is looked at. `yaw` turns around the up axis and `pitch` tilts (both radians, positive pitch
+/// looks down), `dist` is the camera's distance in model radii (3 shows the whole model), `w` and
+/// `h` are the output in pixels (ASCII: in characters), and bit `n` of `layers_on` shows layer `n`.
+@derive(Copy, Eq, Show, std.Json, web.Wire)
+pub struct View {
+    pub yaw: f32
+    pub pitch: f32
+    pub dist: f32
+    pub w: u32
+    pub h: u32
+    pub layers_on: u32
+    pub show_flow: bool
+    pub show_cells: bool
+}
+
+/// The front of the whole body, every layer on.
+pub fn View.front(w: u32, h: u32) -> View {
+    View { yaw: 0.0, pitch: 0.0, dist: 3.0, w, h, layers_on: 4294967295u32, show_flow: true, show_cells: true }
+}
+
+pub fn View.shows(v: View, layer: u8) -> bool {
+    layer < 32u8 && ((v.layers_on >> layer.to_u32()) & 1u32) == 1u32
+}
+
+/// The bits of the layers a model has switched on.
+pub fn Model.layer_bits(m: Model) -> u32 {
+    let bits: u32 = 0u32
+    for l in m.layers {
+        if l.on && l.id < 32u8 { bits = bits | (1u32 << l.id.to_u32()) }
+    }
+    bits
+}
+
+pub fn Mesh.vertex_count(m: Mesh) -> u64 { m.pos.len() / 3u64 }
+
+pub fn Mesh.triangle_count(m: Mesh) -> u64 { m.idx.len() / 3u64 }
+
+pub fn Model.triangle_count(m: Model) -> u64 {
+    let n: u64 = 0u64
+    for mesh in m.meshes { n += mesh.triangle_count() }
+    n
+}
+
+/// Vertex `i` in model space.
+pub fn Mesh.point(m: Mesh, i: u64) -> [f32; 3] {
+    [
+        m.bbox_min[0u64] + m.pos[i * 3u64].to_f32() / 65535.0 * (m.bbox_max[0u64] - m.bbox_min[0u64]),
+        m.bbox_min[1u64] + m.pos[i * 3u64 + 1u64].to_f32() / 65535.0 * (m.bbox_max[1u64] - m.bbox_min[1u64]),
+        m.bbox_min[2u64] + m.pos[i * 3u64 + 2u64].to_f32() / 65535.0 * (m.bbox_max[2u64] - m.bbox_min[2u64]),
+    ]
+}
+
+/// The unit normal of vertex `i`.
+pub fn Mesh.normal(m: Mesh, i: u64) -> [f32; 3] {
+    oct_decode(m.nrm[i * 2u64], m.nrm[i * 2u64 + 1u64])
+}
+
+/// `v` on the 0..65535 grid of one bbox axis.
+pub fn quantize(v: f32, lo: f32, hi: f32) -> u16 {
+    if hi <= lo { return 0u16 }
+    std.f32.clamp((v - lo) / (hi - lo) * 65535.0 + 0.5, 0.0, 65535.0).to_u16()
+}
+
+priv fn sign_of(x: f32) -> f32 { if x < 0.0 { -1.0 } else { 1.0 } }
+
+priv fn snorm8(x: f32) -> i8 {
+    let s = std.f32.clamp(x, -1.0, 1.0) * 127.0
+    (s + sign_of(s) * 0.5).to_i8()
+}
+
+/// Octahedral encoding of a direction (it need not be unit length).
+pub fn oct_encode(n: [f32; 3]) -> (i8, i8) {
+    let l = std.f32.abs(n[0u64]) + std.f32.abs(n[1u64]) + std.f32.abs(n[2u64])
+    if l <= 0.0 { return (0i8, 0i8) }
+    let x = n[0u64] / l
+    let y = n[1u64] / l
+    if n[2u64] >= 0.0 { return (snorm8(x), snorm8(y)) }
+    (snorm8((1.0 - std.f32.abs(y)) * sign_of(x)), snorm8((1.0 - std.f32.abs(x)) * sign_of(y)))
+}
+
+pub fn oct_decode(a: i8, b: i8) -> [f32; 3] {
+    let x = a.to_f32() / 127.0
+    let y = b.to_f32() / 127.0
+    let z = 1.0 - std.f32.abs(x) - std.f32.abs(y)
+    if z < 0.0 {
+        let ox = (1.0 - std.f32.abs(y)) * sign_of(x)
+        y = (1.0 - std.f32.abs(x)) * sign_of(y)
+        x = ox
+    }
+    let l = std.f32.sqrt(x * x + y * y + z * z)
+    if l <= 0.0 { return [0.0, 0.0, 1.0] }
+    [x / l, y / l, z / l]
+}

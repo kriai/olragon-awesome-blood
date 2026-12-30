@@ -15,6 +15,7 @@ Workspace {
         "visitors",
         "server",
         "signals",
+        "scene",
     ]
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }

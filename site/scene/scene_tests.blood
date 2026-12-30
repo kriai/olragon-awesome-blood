@@ -1,0 +1,110 @@
+namespace scene
+
+test "quantized positions come back within a grid step" {
+    let mesh = box_mesh("b", 0u8, 0u32, [-10.0, 0.0, 5.0], [30.0, 1.0, 9.0])
+    assert mesh.vertex_count() == 24u64
+    assert mesh.triangle_count() == 12u64
+    for i in 0..mesh.vertex_count() {
+        let p = mesh.point(i)
+        assert std.f32.abs(p[0u64] + 10.0) < 0.001 || std.f32.abs(p[0u64] - 30.0) < 0.001
+    }
+    assert quantize(3.0, 3.0, 3.0) == 0u16
+}
+
+test "octahedral normals round trip, both hemispheres" {
+    for i in 0..200u64 {
+        let a = i.to_f32() * 0.37
+        let z = 1.0 - i.to_f32() / 100.0
+        let r = std.f32.sqrt(std.f32.max(0.0, 1.0 - z * z))
+        let n: [f32; 3] = [r * std.f32.cos(a), r * std.f32.sin(a), z]
+        let (x, y) = oct_encode(n)
+        let m = oct_decode(x, y)
+        assert m[0u64] * n[0u64] + m[1u64] * n[1u64] + m[2u64] * n[2u64] > 0.999
+    }
+}
+
+test "a model survives its file" {
+    let m = fixture_model()
+    let file = encode_bmesh(m)
+    let back = decode_bmesh(file)?
+    assert back.layers == m.layers
+    assert back.meshes.len() == 2u64
+    assert back.meshes[1u64].name == "tube"
+    assert back.meshes[1u64].rgb == m.meshes[1u64].rgb
+    assert back.meshes[1u64].pos == m.meshes[1u64].pos
+    assert back.meshes[1u64].nrm == m.meshes[1u64].nrm
+    assert back.meshes[1u64].idx == m.meshes[1u64].idx
+    assert encode_bmesh(back) == file
+}
+
+test "a damaged model file is refused" {
+    let file = encode_bmesh(fixture_model())
+    assert (try { decode_bmesh(file[0u64..file.len() - 1u64])? }).is_err()
+    assert (try { decode_bmesh(file[0u64..10u64])? }).is_err()
+    file[0u64] = 0u8
+    assert (try { decode_bmesh(file)? }).is_err()
+}
+
+test "the circulation reads and writes as JSON" {
+    let f = fixture_flow()
+    let text = std.json.encode<Flow>(f)
+    assert text.contains("\"kind\":\"Chamber\"")
+    assert std.json.decode<Flow>(text)? == f
+    let short = r#"{"nodes":[{"id":1,"name":"a","p":[1,2],"kind":"Bed"}],"edges":[]}"#
+    assert (try { std.json.decode<Flow>(short)? }).is_err()
+}
+
+test "the circulation crosses the island's wire" {
+    let f = fixture_flow()
+    let back = try { web.decode<Flow>(web.encode<Flow>(f))? }
+    assert back.is_ok()
+}
+
+test "the same seed gives the same cells" {
+    let f = fixture_flow()
+    let a = Blood.seed(f, 70.0, 100u32, 7u64)
+    let b = Blood.seed(f, 70.0, 100u32, 7u64)
+    assert a.particles.len() == 100u64
+    for _i in 0..500u64 {
+        tick(f, mut a, 0.016)
+        tick(f, mut b, 0.016)
+    }
+    assert a == b
+}
+
+test "a cell takes both circuits, giving up oxygen in the body and taking it back in the lung" {
+    let f = fixture_flow()
+    let b = Blood { bpm: 70.0, particles: [], phase: 0.0, rng: 1u64 }
+    b.particles.push(Cell { edge: 2u32, t: 0.0, o2: 1.0 })
+    let order: Vec<u32> = [2u32]
+    let low: f32 = 1.0
+    let in_vein: f32 = 1.0
+    let in_left: f32 = 0.0
+    for _i in 0..4000u64 {
+        tick(f, mut b, 0.01)
+        let c = b.particles[0u64]
+        if c.edge != order[order.len() - 1u64] { order.push(c.edge) }
+        low = std.f32.min(low, c.o2)
+        if c.edge == 3u32 && c.t > 0.5 { in_vein = c.o2 }
+        if c.edge == 2u32 && c.t < 0.5 { in_left = c.o2 }
+        assert c.o2 >= O2_LOW && c.o2 <= 1.0
+    }
+    assert order.len() > 8u64
+    // Artery, vein, right to lung, lung to left, and again.
+    for i in 1..order.len() { assert order[i] == (order[i - 1u64] + 1u64.to_u32()) % 4u32 }
+    assert low == O2_LOW
+    assert in_vein < 0.25
+    assert in_left > 0.95
+}
+
+test "an empty or broken graph does not stop the clock" {
+    let empty = Flow { nodes: [], edges: [] }
+    let b = Blood.seed(empty, 70.0, 10u32, 1u64)
+    assert b.particles.is_empty()
+    tick(empty, mut b, 0.1)
+    let f = fixture_flow()
+    f.edges.truncate(1u64)
+    let c = Blood.seed(f, 70.0, 5u32, 1u64)
+    for _i in 0..1000u64 { tick(f, mut c, 0.05) }
+    for cell in c.particles { assert cell.edge == 0u32 }
+}
