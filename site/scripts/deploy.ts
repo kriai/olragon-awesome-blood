@@ -42,6 +42,9 @@ exec ./awesome-blood --root . --assets dist --vitals proc "$@"
 await Bun.write(`${out}/awesome-blood`, Bun.file(`${clean}dist/linux/awesome-blood`));
 for (const f of ["server", "awesome-blood"]) chmodSync(`${out}/${f}`, 0o755);
 await Bun.write(`${out}/data/entries.json`, Bun.file(`${src}/data/entries.json`));
+// The signals job's output is not committed: ship the last one read on this machine.
+const signals = Bun.file(`${site}data/signals.json`);
+if (await signals.exists()) await Bun.write(`${out}/data/signals.json`, signals);
 for (const f of ["globe.svg", "github.svg"]) await Bun.write(`${out}/assets/${f}`, Bun.file(`${src}/assets/${f}`));
 // The release is read-only on the server, so the compressed siblings are made here.
 for (const f of readdirSync(`${clean}dist`, { withFileTypes: true })) {
