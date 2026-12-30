@@ -1,0 +1,12 @@
+namespace model
+
+test "the ring keeps the newest points, oldest first" {
+    let snap = Snapshot {}
+    for i in 0..(RING + 5u64) {
+        advance(mut snap, Sample { cpu: i })
+    }
+    assert snap.ring.len() == RING
+    assert snap.ring[0u64].cpu == 5u64
+    assert snap.ring[RING - 1u64].cpu == RING + 4u64
+    assert snap.now.cpu == RING + 4u64
+}

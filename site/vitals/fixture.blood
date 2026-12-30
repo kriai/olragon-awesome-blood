@@ -1,0 +1,55 @@
+/// The synthetic layer: the same readings for the same step, with plausible motion. For macOS
+/// development and for tests.
+namespace vitals
+
+priv const MIB: u64 = 1048576u64
+
+/// A repeatable value in `0..<bound` for a step and a series.
+@overflow(wrap)
+priv fn noise(step: u64, series: u64, bound: u64) -> u64 {
+    let x = (step + series * 1000003u64) * 11400714819323198485u64
+    let y = (x ^ (x >> 29u64)) * 13787848793156543929u64
+    (y >> 33u64) % bound
+}
+
+/// A burst that decays over four steps, once in every `period`.
+priv fn burst(step: u64, period: u64, peak: u64) -> u64 {
+    let k = step % period
+    if k < 4u64 { peak * (4u64 - k) / 4u64 } else { 0u64 }
+}
+
+pub fn fixture_sample(step: u64) -> model.Sample {
+    let cpu = 24u64 + noise(step, 1u64, 34u64) + burst(step, 31u64, 150u64) + burst(step, 47u64, 70u64)
+    let one = cpu + noise(step, 2u64, 20u64)
+    let other = cpu.saturating_sub(noise(step, 3u64, 20u64))
+    let cores: Vec<u64> = [one, other]
+    model.Sample {
+        cpu,
+        cores: move cores,
+        load1: 2u64 + cpu / 40u64,
+        load5: 5u64,
+        load15: 1u64,
+        mem_total: 984u64 * MIB,
+        mem_used: 61u64 * MIB + noise(step, 4u64, MIB),
+        mem_cache: 212u64 * MIB,
+        swap_total: 512u64 * MIB,
+        swap_used: 0u64,
+        disk_total: 10522669875u64,
+        disk_used: 2040109466u64,
+        read_bps: burst(step, 37u64, 90000u64),
+        write_bps: 6000u64 + noise(step, 5u64, 9000u64) + burst(step, 23u64, 30000u64),
+        rx_bps: 700u64 + noise(step, 6u64, 900u64) + burst(step, 29u64, 6000u64),
+        tx_bps: 2400u64 + noise(step, 7u64, 2000u64) + burst(step, 29u64, 14000u64),
+        procs: 41u64 + noise(step / 9u64, 8u64, 3u64),
+        tcp_open: 3u64 + noise(step / 7u64, 9u64, 4u64),
+        uptime_s: 3u64 * 86400u64 + 4u64 * 3600u64 + step,
+        kernel: "6.12.0",
+        binary_bytes: 1992294u64,
+    }
+}
+
+pub layer Vitals.Fixture(move step: std.sync.Atomic<u64>): Vitals {
+    fn read(_now_ms: u64) -> model.Sample {
+        fixture_sample(step.fetch_add(1u64, .Relaxed))
+    }
+}

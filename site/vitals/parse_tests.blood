@@ -1,0 +1,87 @@
+namespace vitals
+
+priv fn sample_file(name: str) -> str needs { std.sys.Fs } {
+    std.sys.Fs.read_text("testdata/${name}.txt") ?? ""
+}
+
+test "stat: aggregate and cores, idle and iowait are not busy" {
+    provide { std.sys.Host } {
+        let cpu = parse_stat(sample_file("stat"))
+        assert cpu.len() == 3u64
+        assert cpu[0u64].total == 60377929u64
+        assert cpu[0u64].busy == 13532763u64
+    }
+}
+
+test "cpu use is the busy share of the new jiffies" {
+    let a = CpuTimes { busy: 100u64, total: 1000u64 }
+    let b = CpuTimes { busy: 141u64, total: 2000u64 }
+    assert permille(a, b) == 41u64
+    assert permille(a, a) == 0u64
+    assert permille(b, a) == 0u64
+}
+
+test "rates" {
+    assert per_second(1000u64, 3000u64, 1000u64) == 2000u64
+    assert per_second(1000u64, 3000u64, 2000u64) == 1000u64
+    assert per_second(3000u64, 1000u64, 1000u64) == 0u64
+    assert per_second(0u64, 1000u64, 0u64) == 0u64
+}
+
+test "loadavg and uptime" {
+    provide { std.sys.Host } {
+        assert parse_loadavg(sample_file("loadavg")) == Load { one: 57u64, five: 103u64, fifteen: 1240u64 }
+        assert parse_uptime(sample_file("uptime")) == 273845u64
+    }
+}
+
+test "meminfo: used is total less available, cache fits in the rest" {
+    provide { std.sys.Host } {
+        let m = parse_meminfo(sample_file("meminfo"))
+        assert m.total == 1007616u64 * 1024u64
+        assert m.used == 107616u64 * 1024u64
+        assert m.cache == 217000u64 * 1024u64
+        assert m.swap_used == 4096u64 * 1024u64
+    }
+}
+
+test "net dev skips loopback" {
+    provide { std.sys.Host } {
+        assert parse_net_dev(sample_file("net_dev")) == Counters { incoming: 1002000u64, outgoing: 403000u64 }
+    }
+}
+
+test "diskstats counts whole disks only" {
+    provide { std.sys.Host } {
+        assert parse_diskstats(sample_file("diskstats")) == Counters { incoming: 2010u64 * 512u64, outgoing: 4020u64 * 512u64 }
+        assert is_whole_disk("vda")
+        assert is_whole_disk("xvdb")
+        assert is_whole_disk("mmcblk0")
+        assert !is_whole_disk("mmcblk0p1")
+        assert !is_whole_disk("vda2")
+        assert !is_whole_disk("zram0")
+    }
+}
+
+test "tcp counts established connections" {
+    provide { std.sys.Host } {
+        assert parse_tcp(sample_file("tcp")) == 2u64
+        assert parse_tcp("") == 0u64
+    }
+}
+
+test "df" {
+    provide { std.sys.Host } {
+        assert parse_df(sample_file("df")) == Disk { total: 10522669875u64, used: 2040109466u64 }
+        assert parse_df("df: nonsense") == Disk { total: 0u64, used: 0u64 }
+    }
+}
+
+test "the fixture repeats and stays in range" {
+    assert fixture_sample(7u64) == fixture_sample(7u64)
+    for i in 0..200u64 {
+        let s = fixture_sample(i)
+        assert s.cpu <= 1000u64
+        assert s.cores.len() == 2u64
+    }
+}

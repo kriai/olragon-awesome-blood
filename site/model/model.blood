@@ -1,0 +1,71 @@
+namespace model
+
+/// Points kept for a trace: two minutes at one reading a second.
+pub const RING: u64 = 120u64
+
+/// One reading of the machine. Integers only, so a page and an island format it the same way:
+/// `cpu` and `cores` are tenths of a percent, loads are hundredths, sizes and rates are bytes.
+@derive(Eq, Show, Default, std.Json, web.Wire)
+pub struct Sample {
+    pub cpu: u64 = 0u64
+    pub cores: Vec<u64> = []
+    pub load1: u64 = 0u64
+    pub load5: u64 = 0u64
+    pub load15: u64 = 0u64
+    pub mem_total: u64 = 0u64
+    pub mem_used: u64 = 0u64
+    pub mem_cache: u64 = 0u64
+    pub swap_total: u64 = 0u64
+    pub swap_used: u64 = 0u64
+    pub disk_total: u64 = 0u64
+    pub disk_used: u64 = 0u64
+    pub read_bps: u64 = 0u64
+    pub write_bps: u64 = 0u64
+    pub rx_bps: u64 = 0u64
+    pub tx_bps: u64 = 0u64
+    pub procs: u64 = 0u64
+    pub tcp_open: u64 = 0u64
+    pub uptime_s: u64 = 0u64
+    pub kernel: str = ""
+    pub binary_bytes: u64 = 0u64
+}
+
+/// The part of a reading that a trace draws.
+@derive(Eq, Show, Default, std.Json, web.Wire)
+pub struct Point {
+    pub cpu: u64 = 0u64
+    pub cores: Vec<u64> = []
+    pub read_bps: u64 = 0u64
+    pub write_bps: u64 = 0u64
+    pub rx_bps: u64 = 0u64
+    pub tx_bps: u64 = 0u64
+}
+
+/// The latest reading and the last `RING` points, oldest first.
+@derive(Eq, Show, Default, std.Json, web.Wire)
+pub struct Snapshot {
+    pub now: Sample = Sample {}
+    pub ring: Vec<Point> = []
+}
+
+pub fn point_of(s: Sample) -> Point {
+    Point {
+        cpu: s.cpu,
+        cores: s.cores.clone(),
+        read_bps: s.read_bps,
+        write_bps: s.write_bps,
+        rx_bps: s.rx_bps,
+        tx_bps: s.tx_bps,
+    }
+}
+
+/// Appends a reading and drops the points older than `RING`.
+pub fn advance(mut snap: Snapshot, move now: Sample) {
+    snap.ring.push(point_of(now))
+    let n = snap.ring.len()
+    if n > RING {
+        let kept = snap.ring.slice(n - RING, n)
+        snap.ring = move kept
+    }
+    snap.now = move now
+}

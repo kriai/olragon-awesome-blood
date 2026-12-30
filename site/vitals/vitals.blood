@@ -1,0 +1,6 @@
+namespace vitals
+
+pub service Vitals {
+    /// The current reading. `now_ms` is a monotonic clock, for the rates.
+    fn read(now_ms: u64) -> model.Sample
+}

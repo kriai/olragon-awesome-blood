@@ -1,0 +1,19 @@
+namespace visitors
+
+test "no source means no stats" {
+    provide { Visitors.None } {
+        assert Visitors.stats() is .None
+    }
+}
+
+test "the fixture is consistent" {
+    provide { Visitors.Fixture } {
+        let got = Visitors.stats()
+        assert got is .Some(_)
+        if got is .Some(s) {
+            assert s.days.len() == DAYS
+            assert s.week < s.month
+            assert s.pages.len() == 5u64
+        }
+    }
+}

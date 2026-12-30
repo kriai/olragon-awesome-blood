@@ -1,0 +1,4 @@
+site/.vendor/
+site/target/
+site/dist/
+.DS_Store

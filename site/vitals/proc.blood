@@ -1,0 +1,109 @@
+/// The live layer: Linux `/proc`, plus `df` for the space used on `/`.
+namespace vitals
+
+/// What the last read left behind, to turn counters into rates.
+pub struct Previous {
+    pub at_ms: u64 = 0u64
+    pub cpu: Vec<CpuTimes> = []
+    pub net: Counters = Counters { incoming: 0u64, outgoing: 0u64 }
+    pub disk_io: Counters = Counters { incoming: 0u64, outgoing: 0u64 }
+    pub space: Disk = Disk { total: 0u64, used: 0u64 }
+    pub space_at_ms: u64 = 0u64
+}
+
+/// How often `df` runs: space changes slowly and a process is not free.
+priv const SPACE_EVERY_MS: u64 = 30000u64
+
+priv fn file_text(path: str) -> str needs { std.sys.Fs } {
+    std.sys.Fs.read_text(path) ?? ""
+}
+
+priv fn process_count() -> u64 needs { std.sys.Fs } {
+    let found: Result<Vec<std.sys.DirEntry>, std.sys.IoError> = try { std.sys.Fs.list("/proc")? }
+    let n = 0u64
+    if found is .Ok(entries) {
+        for i in 0..entries.len() {
+            let name = entries[i].name.clone()
+            if (std.num.parse_u64(name) ?? 0u64) > 0u64 { n += 1u64 }
+        }
+    }
+    n
+}
+
+priv fn disk_space() -> Disk needs { std.sys.Process } {
+    let cmd = std.sys.command("df")
+    cmd.args.push("-B1")
+    cmd.args.push("/")
+    try {
+        let out = std.sys.Process.run(cmd)?
+        parse_df(out.stdout)
+    } catch {
+        std.sys.IoError { .. } => Disk { total: 0u64, used: 0u64 },
+        std.sys.Nonzero { .. } => Disk { total: 0u64, used: 0u64 },
+    }
+}
+
+/// The size of the running binary, 0 when it cannot be read.
+priv fn binary_size() -> u64 needs { std.sys.Fs } {
+    let found: Result<u64, std.sys.IoError> = try {
+        let path = std.sys.Fs.read_link("/proc/self/exe")?
+        std.sys.Fs.stat(path)?.len
+    }
+    found.ok().unwrap_or(0u64)
+}
+
+pub layer Vitals.Proc(move previous: std.sync.Mutex<Previous>): Vitals needs { std.sys.Fs, std.sys.Process } {
+    fn read(now_ms: u64) -> model.Sample {
+        let cpu = parse_stat(file_text("/proc/stat"))
+        let load = parse_loadavg(file_text("/proc/loadavg"))
+        let memory = parse_meminfo(file_text("/proc/meminfo"))
+        let net = parse_net_dev(file_text("/proc/net/dev"))
+        let disk_io = parse_diskstats(file_text("/proc/diskstats"))
+        let last_space_at = previous.with { mut p => p.space_at_ms }
+        let fresh_space: Option<Disk> = if last_space_at == 0u64 || now_ms >= last_space_at + SPACE_EVERY_MS {
+            .Some(disk_space())
+        } else {
+            .None
+        }
+
+        let sample = model.Sample {
+            load1: load.one,
+            load5: load.five,
+            load15: load.fifteen,
+            mem_total: memory.total,
+            mem_used: memory.used,
+            mem_cache: memory.cache,
+            swap_total: memory.swap_total,
+            swap_used: memory.swap_used,
+            procs: process_count(),
+            tcp_open: parse_tcp(file_text("/proc/net/tcp")) + parse_tcp(file_text("/proc/net/tcp6")),
+            uptime_s: parse_uptime(file_text("/proc/uptime")),
+            kernel: file_text("/proc/sys/kernel/osrelease").trim().clone(),
+            binary_bytes: binary_size(),
+        }
+
+        previous.with { mut p =>
+            let first = p.cpu.is_empty()
+            let ms = if first { 0u64 } else { now_ms.saturating_sub(p.at_ms) }
+            for i in 0..cpu.len() {
+                let use = if !first && i < p.cpu.len() { permille(p.cpu[i], cpu[i]) } else { 0u64 }
+                if i == 0u64 { sample.cpu = use } else { sample.cores.push(use) }
+            }
+            sample.rx_bps = per_second(p.net.incoming, net.incoming, ms)
+            sample.tx_bps = per_second(p.net.outgoing, net.outgoing, ms)
+            sample.read_bps = per_second(p.disk_io.incoming, disk_io.incoming, ms)
+            sample.write_bps = per_second(p.disk_io.outgoing, disk_io.outgoing, ms)
+            if fresh_space is .Some(space) {
+                p.space = space
+                p.space_at_ms = now_ms
+            }
+            sample.disk_total = p.space.total
+            sample.disk_used = p.space.used
+            p.at_ms = now_ms
+            p.cpu = cpu.clone()
+            p.net = net
+            p.disk_io = disk_io
+        }
+        sample
+    }
+}

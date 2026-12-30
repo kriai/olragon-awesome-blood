@@ -1,0 +1,10 @@
+/// Reads the machine from Linux `/proc`, or makes plausible readings up for development.
+Package {
+    name: "vitals"
+    src: "."
+    caps: [.Fs, .Process]
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "model" }
+    ]
+}
