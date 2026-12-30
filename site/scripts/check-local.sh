@@ -31,7 +31,7 @@ fi
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 
-for path in / /vitals /how; do
+for path in / /vitals /how /scan; do
   out="$TMP/page.html"
   code=$(curl -s -o "$out" -w '%{http_code} %{content_type}' "$BASE$path")
   case "$code" in "200 text/html"*) echo "ok $path $code" ;; *) fail "$path answered $code" ;; esac
@@ -62,6 +62,11 @@ grep -q 'Requests since start' "$TMP/how.html" || fail "no live numbers on /how"
 grep -q 'https://bloodbrowser.context.dev' "$TMP/how.html" || fail "no screenshot engine piece on /how"
 grep -q 'href="/how"' "$TMP/home.html" || fail "/ does not link /how"
 echo "ok /how has the numbers and the pieces"
+
+grep -q 'href="/?task=learn"' "$TMP/home.html" || fail "no task links on /"
+grep -q 'href="/scan"' "$TMP/home.html" || fail "/ does not link /scan"
+curl -s "$BASE/scan" | grep -q 'We have not read these yet' || fail "/scan does not say its rows are unread"
+echo "ok / has the tasks, /scan says its rows are unread"
 
 curl -s "$BASE/live.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert d["now"] and d["ring"]; print("ok /live.json, ring of", len(d["ring"]))' || fail "/live.json"
 
