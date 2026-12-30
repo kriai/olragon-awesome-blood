@@ -36,8 +36,10 @@ pub fn body_text(data: BodyData, colour: bool) -> str {
 
 /// Whether a terminal client should get colour.
 pub fn wants_colour(agent: str, query: str) -> bool {
-    (agent.starts_with("curl/") || agent.starts_with("Wget/")) && !query.contains("nocolor")
+    is_terminal(agent) && !query.contains("nocolor")
 }
+
+pub fn is_terminal(agent: str) -> bool { agent.starts_with("curl/") || agent.starts_with("Wget/") }
 
 priv const LICENCE_URL: str = "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html"
 

@@ -1,0 +1,11 @@
+/// /vitals for a terminal: the site, the machine it is a part of, and what the machine runs.
+namespace awesome_blood.server
+
+pub fn vitals_text(s: model.Sample) -> str {
+    let own = "CPU ${ui.percent(model.site_share(s))}, memory ${ui.bytes(s.site_rss)}, disk ${ui.bytes(s.site_disk)}"
+    let memory = ui.of_total(s.mem_used, s.mem_total)
+    let disk = ui.of_total(s.disk_used, s.disk_total)
+    let whole = "CPU ${ui.percent_whole(s.cpu)}, memory ${memory}, disk ${disk}"
+    let system = if s.os.is_empty() { "" } else { "${s.os}, " }
+    "This site: ${own}\nWhole machine: ${whole}\n${system}kernel ${s.kernel}, up ${ui.uptime(s.uptime_s)}\n"
+}

@@ -65,12 +65,12 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 
 for path in $PAGES; do
   out="$TMP/page.html"
-  code=$(curl -s -o "$out" -w '%{http_code} %{content_type}' "$BASE$path")
+  code=$(curl -s -A check-local -o "$out" -w '%{http_code} %{content_type}' "$BASE$path")
   case "$code" in "200 text/html"*) echo "ok $path $code" ;; *) fail "$path answered $code" ;; esac
 done
 
 curl -s -o "$TMP/home.html" "$BASE/"
-curl -s -o "$TMP/vitals.html" "$BASE/vitals"
+curl -s -A check-local -o "$TMP/vitals.html" "$BASE/vitals"
 # Both pages link the list: / must hold every entry name of data/entries.json.
 python3 -I - "$TMP/home.html" "$ROOT/data/entries.json" <<'PY' || fail "entries missing from /"
 import html, json, re, sys
@@ -92,7 +92,8 @@ if [ "$INSTRUMENT" = none ]; then
 else
   grep -q 'class="trace trace-large"' "$TMP/vitals.html" || fail "no trace on /vitals"
   grep -q '<h2>Visitors</h2>' "$TMP/vitals.html" || fail "no visitors section with the fixture"
-  echo "ok /vitals has the trace and the fixture visitors"
+  curl -s "$BASE/vitals" | grep -q '^This site: CPU .*disk 104 MB' || fail "curl /vitals is not in words"
+  echo "ok /vitals has the trace and the fixture visitors, and words for curl"
 fi
 
 grep -q 'role="search"' "$TMP/home.html" || fail "no search on /"
@@ -139,7 +140,10 @@ curl -s "$BASE/live.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdi
 
 curl -s "$BASE/vitals.json?after=0" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert d["ring"]["ring"] and d["seq"]; print(d["seq"])' >"$TMP/seq" || fail "/vitals.json?after=0"
 sleep 2
-curl -s "$BASE/vitals.json?after=$(cat "$TMP/seq")" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ring") is None and d["samples"]; print("ok /vitals.json, the ring and then", len(d["samples"]), "newer")' || fail "/vitals.json?after="
+BOOT=$(curl -s "$BASE/vitals.json?after=0" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["boot"])')
+curl -s "$BASE/vitals.json?after=$(cat "$TMP/seq")&boot=1" | python3 -I -c 'import json,sys; assert json.load(sys.stdin)["ring"]; print("ok /vitals.json, the whole ring for another boot")' || fail "/vitals.json?boot="
+curl -s "$BASE/figures.json" | grep -q "\"boot\":$BOOT" || fail "/figures.json has another boot"
+curl -s "$BASE/vitals.json?after=$(cat "$TMP/seq")&boot=$BOOT" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ring") is None and d["samples"]; print("ok /vitals.json, the ring and then", len(d["samples"]), "newer")' || fail "/vitals.json?after="
 curl -s "$BASE/figures.json" | python3 -I -c 'import json,sys; assert json.load(sys.stdin)["blood"]; print("ok /figures.json")' || fail "/figures.json"
 
 curl -s -N -m 3 "$BASE/events" >"$TMP/events.txt" || true

@@ -8,11 +8,33 @@ test "HOST and PORT" {
     assert parse_listen("1.2.3", "80") is .None
 }
 
-test "after= in the query of /vitals.json" {
-    assert after_of("after=12") == 12u64
-    assert after_of("x=1&after=7") == 7u64
-    assert after_of("") == 0u64
-    assert after_of("after=nope") == 0u64
+test "after= and boot= in the query of /vitals.json" {
+    assert asked("after=12", "after") == 12u64
+    assert asked("x=1&after=7&boot=3", "after") == 7u64
+    assert asked("after=7&boot=3", "boot") == 3u64
+    assert asked("", "after") == 0u64
+    assert asked("after=nope", "after") == 0u64
+}
+
+test "curl reads /vitals in words" {
+    let s = model.Sample {
+        cpu: 20u64, cores: [1u64], mem_total: 903u64 * 1048576u64, mem_used: 281u64 * 1048576u64,
+        disk_total: 10420000000u64, disk_used: 2160000000u64, uptime_s: 90061u64, kernel: "6.12.0",
+        site_cpu: 3u64, site_rss: 13u64 * 1048576u64, site_disk: 104u64 * 1048576u64, os: "Debian GNU/Linux 13 (trixie)",
+    }
+    assert vitals_text(s) == "This site: CPU 0.3%, memory 13 MB, disk 104 MB\nWhole machine: CPU 2%, memory 281 of 903 MB, disk 2.0 of 9.7 GB\nDebian GNU/Linux 13 (trixie), kernel 6.12.0, up 1 d 1 h\n"
+}
+
+test "only the files of the site's own folders count, each once" {
+    let dirs: Vec<str> = ["/srv/a/releases/1", "/srv/a/data", "/srv/a/data/media", "/srv/a/data", ""]
+    assert outer_dirs(dirs.view_of()) == ["/srv/a/releases/1", "/srv/a/data"]
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/site/data/media")?
+        std.sys.Fs.write("/site/server", std.bytes.of_str("12345"))?
+        std.sys.Fs.write("/site/data/media/a", std.bytes.of_str("123"))?
+        assert tree_bytes("/site") == 8u64
+        assert tree_bytes("/nowhere") == 0u64
+    }
 }
 
 test "only the font sheet fetched for this list is put into the page" {
@@ -44,8 +66,6 @@ priv fn how_html(pictures: Pictures) -> str needs { std.sys.Fs } {
 }
 
 test "/how says of the machine what was read" {
-    assert parse_os_name("NAME=x\nPRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n") == "Debian GNU/Linux 13 (trixie)"
-    assert parse_os_name("") == ""
     assert machine_line("Debian", 1u64) == "Debian with 1 processor."
     assert machine_line("", 2u64) == "A machine with 2 processors."
     assert machine_line("", 0u64) == ""

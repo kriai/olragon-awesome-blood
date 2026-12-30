@@ -90,21 +90,24 @@ priv fn load(config: siteconf.Config, root: str, assets: str, media: str) -> Loa
 }
 
 /// Serves until killed. The vitals and visitors layers are chosen by the caller.
-priv fn serve(listen: Listen, warmup: u64, api: Option<visitors.Api>) -> () needs {
+priv fn serve(listen: Listen, warmup: u64, api: Option<visitors.Api>, own: [str]) -> () needs {
     Site, Listing, FeedData, vitals.Vitals, visitors.Visitors, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.TlsRoots, std.tasks.Tasks
 } fails { std.sys.IoError, http.RouteConflict } {
-    let start: std.sync.Mutex<Kept> = std.sync.Mutex.new(Kept {})
+    let boot = (std.sys.Clock.wall().ns / 1000000i64).to_u64()
+    let start: std.sync.Mutex<Kept> = std.sync.Mutex.new(Kept { snap: model.Snapshot { boot } })
     provide {
+        Footprint.Walked(own.to_vec()),
         History.Memory(move start),
         http.SseHub.Memory(.{}),
         http.WorkerLane.None,
         http.PipeLane.None,
-        Figures.Live(measure_sizes(Site.assets_dir()), std.sys.Clock.now()),
+        Figures.Live(measure_sizes(Site.assets_dir()), std.sys.Clock.now(), boot),
         Sampler,
         Routes,
     } {
+        Footprint.measure()
         for _ in 0..warmup {
-            History.add(vitals.Vitals.read(0u64))
+            History.add(read_sample(0u64))
         }
         let (server, handle) = http.BoundServer.bind(.{
             addr: listen.addr,
@@ -114,18 +117,18 @@ priv fn serve(listen: Listen, warmup: u64, api: Option<visitors.Api>) -> () need
         })?
         defer handle.release()
         std.sys.Stdio.eprintln("awesome-blood: listening on port ${server.port()}")
-        if api is .Some(source) {
+        scope {
+            let walker = fork { measure_loop() }
+            defer std.tasks.Task.cancel(move walker)
             // The fetch blocks while it waits, so it has a thread of its own.
-            scope {
-                let refresher = fork {
+            let refresher = fork {
+                if api is .Some(source) {
                     provide { std.sys.Dns.Live, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig.default()) } {
                         refresh_loop(source)
                     }
                 }
-                defer std.tasks.Task.cancel(move refresher)
-                server.run()?
             }
-        } else {
+            defer std.tasks.Task.cancel(move refresher)
             server.run()?
         }
     }
@@ -138,12 +141,13 @@ priv fn serve_vitals(args: Args, listen: Listen, api: Option<visitors.Api>) -> (
         let step = std.sync.Atomic.new<u64>(0u64)
         provide { vitals.Vitals.Fixture(move step) } {
             // A full ring at once, so the traces are drawn from the first request.
-            serve(listen, model.RING, api)?
+            serve(listen, model.RING, api, [])?
         }
     } else {
         let previous: std.sync.Mutex<vitals.Previous> = std.sync.Mutex.new(vitals.Previous {})
         provide { vitals.Vitals.Proc(move previous) } {
-            serve(listen, 1u64, api)?
+            let own = own_dirs([args.data.clone(), Site.media_dir()])
+            serve(listen, 1u64, api, own.view_of())?
         }
     }
 }

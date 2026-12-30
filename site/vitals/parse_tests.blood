@@ -33,6 +33,11 @@ test "the server's own memory and processor time" {
     assert core_permille(5u64, 0u64) == 0u64
 }
 
+test "the operating system's name" {
+    assert parse_os_name("NAME=x\nPRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n") == "Debian GNU/Linux 13 (trixie)"
+    assert parse_os_name("") == ""
+}
+
 test "rates" {
     assert per_second(1000u64, 3000u64, 1000u64) == 2000u64
     assert per_second(1000u64, 3000u64, 2000u64) == 1000u64

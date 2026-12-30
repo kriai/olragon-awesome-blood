@@ -31,17 +31,6 @@ pub fn measure_sizes(assets_dir: str) -> Sizes needs { std.sys.Fs } {
     }
 }
 
-/// `PRETTY_NAME` of /etc/os-release, without its quotes; empty when there is none.
-pub fn parse_os_name(os_release: str) -> str {
-    let lines = os_release.split("\n")
-    for i in 0..lines.len() {
-        if !lines[i].starts_with("PRETTY_NAME=") { continue }
-        let value = lines[i].replace("PRETTY_NAME=", "").replace("\"", "")
-        return value.trim().clone()
-    }
-    ""
-}
-
 /// The sentence /how says about the machine, from what was read; empty when nothing was.
 pub fn machine_line(os: str, processors: u64) -> str {
     if processors == 0u64 { return if os.is_empty() { "" } else { "${os}." } }
@@ -64,10 +53,11 @@ pub shareable service Figures {
     fn read() -> model.Figures
 }
 
-/// `started` is the monotonic clock at startup, in nanoseconds.
+/// `started` is the monotonic clock at startup, in nanoseconds; `boot` is the server's `boot`.
 pub layer Figures.Live(
     sizes: Sizes,
     started: u64,
+    boot: u64,
 ): Figures needs { std.sys.Fs, std.sys.Clock } {
     let requests: std.sync.Atomic<u64> = std.sync.Atomic.new(0u64)
     let page: std.sync.Atomic<u64> = std.sync.Atomic.new(0u64)
@@ -87,6 +77,7 @@ pub layer Figures.Live(
             requests: requests.load(.Relaxed),
             up_s: std.sys.Clock.now().saturating_sub(started) / 1000000000u64,
             blood: BLOOD_VERSION.clone(),
+            boot,
         }
     }
 }

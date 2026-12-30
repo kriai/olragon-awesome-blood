@@ -25,7 +25,7 @@ priv fn init(move p: model.Snapshot) -> Live {
 }
 
 priv fn on(mut s: Live, move msg: Msg, mut cmds: web.Cmds<Msg>) {
-    let .Some(body) = step(mut s.poll, move msg, "${VITALS_URL}?after=${s.seq}", mut cmds) else { return }
+    let .Some(body) = step(mut s.poll, move msg, "${VITALS_URL}?after=${s.seq}&boot=${s.snap.boot}", mut cmds) else { return }
     let got: Result<model.Update, std.json.Bad> = try { std.json.decode<model.Update>(body)? }
     if got is .Ok(update) {
         s.seq = update.seq

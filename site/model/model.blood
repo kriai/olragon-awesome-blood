@@ -31,6 +31,10 @@ pub struct Sample {
     /// This server's own process: processor use in tenths of a percent of one core, and resident bytes.
     pub site_cpu: u64 = 0u64
     pub site_rss: u64 = 0u64
+    /// Bytes under the server's own directories, measured every ten minutes.
+    pub site_disk: u64 = 0u64
+    /// The operating system's name and version; empty when it cannot be read.
+    pub os: str = ""
 }
 
 /// The part of a reading that a trace draws.
@@ -84,6 +88,8 @@ pub struct Figures {
     pub requests: u64 = 0u64
     /// Seconds since the server started.
     pub up_s: u64 = 0u64
+    /// When it started, as in `Snapshot`.
+    pub boot: u64 = 0u64
     pub blood: str = ""
 }
 
@@ -98,6 +104,8 @@ pub struct Snapshot {
     pub ring: Vec<Point> = []
     /// `.None` until there is a source of numbers; the page then has no visitors section.
     pub visits: Option<Visits> = .None
+    /// When the server that numbers the readings started. A new one numbers them afresh.
+    pub boot: u64 = 0u64
 }
 
 pub fn point_of(s: Sample) -> Point {
@@ -135,6 +143,8 @@ pub fn advance(mut snap: Snapshot, move now: Sample) {
 pub struct Update {
     /// The number of the newest reading; the asker sends it back as `after`.
     pub seq: u64 = 0u64
+    /// The server's `boot`; the asker sends it back too.
+    pub boot: u64 = 0u64
     /// The whole picture, when the asker has none, is ahead of us, or is older than what is kept.
     pub ring: Option<Snapshot> = .None
     /// Otherwise the readings newer than `after`, oldest first.
@@ -142,16 +152,17 @@ pub struct Update {
     pub visits: Option<Visits> = .None
 }
 
-/// The answer for an asker that has the readings up to `after`. `snap.beat` numbers the readings and
+/// The answer for an asker that has the readings up to `after` from the server started at `boot`. `snap.beat` numbers the readings and
 /// `recent` holds the last of them, oldest first.
-pub fn since(snap: Snapshot, recent: [Sample], after: u64) -> Update {
-    let whole = after == 0u64 || after > snap.beat || snap.beat - after > recent.len()
+pub fn since(snap: Snapshot, recent: [Sample], after: u64, boot: u64) -> Update {
+    let whole = after == 0u64 || boot != snap.boot || after > snap.beat || snap.beat - after > recent.len()
     let samples: Vec<Sample> = []
     if !whole {
         for i in (recent.len() - (snap.beat - after))..recent.len() { samples.push(recent[i].clone()) }
     }
     Update {
         seq: snap.beat,
+        boot: snap.boot,
         ring: if whole { .Some(snap.clone()) } else { .None },
         samples,
         visits: snap.visits.clone(),

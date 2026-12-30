@@ -34,8 +34,8 @@ pub fn fixture_sample(step: u64) -> model.Sample {
         mem_cache: 212u64 * MIB,
         swap_total: 512u64 * MIB,
         swap_used: 0u64,
-        disk_total: 10522669875u64,
-        disk_used: 2040109466u64,
+        disk_total: 10420000000u64,
+        disk_used: 2160000000u64,
         read_bps: burst(step, 37u64, 90000u64),
         write_bps: 6000u64 + noise(step, 5u64, 9000u64) + burst(step, 23u64, 30000u64),
         rx_bps: 700u64 + noise(step, 6u64, 900u64) + burst(step, 29u64, 6000u64),
@@ -47,6 +47,8 @@ pub fn fixture_sample(step: u64) -> model.Sample {
         binary_bytes: 1992294u64,
         site_cpu: 2u64 + noise(step, 10u64, 7u64),
         site_rss: 13u64 * MIB + noise(step / 5u64, 11u64, MIB / 4u64),
+        site_disk: 104u64 * MIB,
+        os: "Debian GNU/Linux 13 (trixie)",
     }
 }
 

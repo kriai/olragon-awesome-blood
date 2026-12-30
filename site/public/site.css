@@ -40,6 +40,7 @@ main { padding: 32px var(--gutter) 64px; }
 .strip-line .group .num { margin-right: 0; }
 .strip-line .group .num + .num { margin-left: 8px; }
 .group-name { margin-right: 2px; }
+.disk-pair { display: inline-flex; align-items: baseline; gap: 8px; margin-left: 8px; }
 .num { font-family: var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; }
 .cpu { color: var(--accent); }
 
@@ -99,6 +100,8 @@ footer { padding: 24px var(--gutter) 40px; border-top: 1px solid var(--rule); co
 .footer-links { display: flex; flex-wrap: wrap; gap: 8px 24px; max-width: none; margin-bottom: 8px; }
 
 @media (max-width: 599px) {
+  .strip-line .group { flex-wrap: wrap; row-gap: 0; }
+  .disk-pair { margin-left: 0; }
   .trace-strip { height: 40px; }
   .trace-large { height: 160px; }
 }

@@ -29,22 +29,22 @@ test "the site's share is on the whole machine's scale" {
 test "a poll gets the readings it has not seen" {
     let recent: Vec<Sample> = []
     let snap = counted(5u64, mut recent)
-    let update = since(snap, recent.view_of(), 3u64)
+    let update = since(snap, recent.view_of(), 3u64, 0u64)
     assert update.seq == 5u64
     assert update.ring is .None
     assert update.samples.len() == 2u64
     assert update.samples[0u64].cpu == 4u64
-    assert since(snap, recent.view_of(), 5u64).samples.is_empty()
+    assert since(snap, recent.view_of(), 5u64, 0u64).samples.is_empty()
 }
 
 test "a poll with nothing, from the future or too far back gets the whole ring" {
     let recent: Vec<Sample> = []
     let snap = counted(5u64, mut recent)
-    assert since(snap, recent.view_of(), 0u64).ring is .Some(_)
-    assert since(snap, recent.view_of(), 9u64).ring is .Some(_)
+    assert since(snap, recent.view_of(), 0u64, 0u64).ring is .Some(_)
+    assert since(snap, recent.view_of(), 9u64, 0u64).ring is .Some(_)
     let kept = recent.slice(3u64, 5u64)
-    assert since(snap, kept.view_of(), 2u64).ring is .Some(_)
-    assert since(snap, kept.view_of(), 3u64).ring is .None
+    assert since(snap, kept.view_of(), 2u64, 0u64).ring is .Some(_)
+    assert since(snap, kept.view_of(), 3u64, 0u64).ring is .None
 }
 
 test "catching up applies the readings in order and counts one redraw" {
@@ -52,11 +52,24 @@ test "catching up applies the readings in order and counts one redraw" {
     let server = counted(5u64, mut recent)
     let seen: Vec<Sample> = []
     let page = counted(2u64, mut seen)
-    catch_up(mut page, since(server, recent.view_of(), 2u64))
+    catch_up(mut page, since(server, recent.view_of(), 2u64, 0u64))
     assert page.ring == server.ring
     assert page.now.cpu == 5u64
     assert page.prev.cpu == 2u64
     assert page.beat == 3u64
-    catch_up(mut page, since(server, recent.view_of(), 5u64))
+    catch_up(mut page, since(server, recent.view_of(), 5u64, 0u64))
     assert page.beat == 3u64
+}
+
+test "a restarted server sends the whole ring, which replaces the old one" {
+    let old: Vec<Sample> = []
+    let page = counted(5u64, mut old)
+    let recent: Vec<Sample> = []
+    let server = counted(9u64, mut recent)
+    server.boot = 7u64
+    let update = since(server, recent.view_of(), 5u64, 0u64)
+    assert update.ring is .Some(_)
+    catch_up(mut page, update.clone())
+    assert page.ring == server.ring
+    assert page.boot == 7u64
 }

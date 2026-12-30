@@ -95,6 +95,7 @@ pub layer Vitals.Proc(move previous: std.sync.Mutex<Previous>): Vitals needs { s
             uptime_s: parse_uptime(file_text("/proc/uptime")),
             kernel: file_text("/proc/sys/kernel/osrelease").trim().clone(),
             binary_bytes: binary_size(),
+            os: parse_os_name(file_text("/etc/os-release")),
         }
 
         previous.with { mut p =>

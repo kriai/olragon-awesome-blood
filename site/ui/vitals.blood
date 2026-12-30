@@ -62,12 +62,16 @@ priv fn shown(move text: str, was: str, class: str, beat: u64) -> Shown {
 }
 
 /// A name and its readings, which wrap to the next line as one.
-priv fn group(mut v: web.View<Msg>, name: str, cpu: Shown, memory: Shown) {
+priv fn group(mut v: web.View<Msg>, name: str, cpu: Shown, memory: Shown, disk: Shown) {
     v.span(class: "group") { v =>
         v.span(class: "group-name") { v => v.text(name) }
         v.span { v => v.text("CPU") }
         v.span(class: cpu.class) { v => v.text(cpu.text) }
         v.span(class: memory.class) { v => v.text(memory.text) }
+        v.span(class: "disk-pair") { v =>
+            v.span { v => v.text("disk") }
+            v.span(class: disk.class) { v => v.text(disk.text) }
+        }
     }
 }
 
@@ -79,11 +83,13 @@ pub fn draw_strip(snap: model.Snapshot, mut v: web.View<Msg>) {
     let own_memory = shown(bytes(s.site_rss), bytes(was.site_rss), "num cpu", beat)
     let cpu = shown(percent_whole(s.cpu), percent_whole(was.cpu), "num", beat)
     let memory = shown(of_total(s.mem_used, s.mem_total), of_total(was.mem_used, was.mem_total), "num", beat)
+    let own_disk = shown(bytes(s.site_disk), bytes(was.site_disk), "num cpu", beat)
+    let disk = shown(of_total(s.disk_used, s.disk_total), of_total(was.disk_used, was.disk_total), "num", beat)
     let up = shown(uptime(s.uptime_s), uptime(was.uptime_s), "num", beat)
     strip_chart(snap, mut v)
     v.p(class: "strip-line") { v =>
-        group(mut v, "Site", own_cpu, own_memory)
-        group(mut v, "Machine", cpu, memory)
+        group(mut v, "Site", own_cpu, own_memory, own_disk)
+        group(mut v, "Machine", cpu, memory, disk)
         v.span(class: "group") { v =>
             v.span { v => v.text("Up") }
             v.span(class: up.class) { v => v.text(up.text) }
@@ -185,9 +191,13 @@ priv fn disk_block(snap: model.Snapshot, mut v: web.View<Msg>) {
     let writes = series(snap.ring) { p => p.write_bps }
     v.section(class: "block") { v =>
         v.h2 { v => v.text("Disk") }
-        gauge(mut v, "Disk space in use", 0u64, s.disk_used, 0u64, s.disk_total)
+        let label = "Disk: this site holds ${bytes(s.site_disk)}, the whole machine ${of_total(s.disk_used, s.disk_total)}"
+        gauge(mut v, label, s.site_disk, s.disk_used, 0u64, s.disk_total)
         v.el("dl", class: "readouts") { v =>
-            readout(mut v, "Used", "${bytes(s.disk_used)} of ${bytes(s.disk_total)}", "num used")
+            readout(mut v, "This site", bytes(s.site_disk), "num cpu")
+            readout(mut v, "Operating system and the rest", bytes(s.disk_used.saturating_sub(s.site_disk)), "num used")
+            readout(mut v, "Free", bytes(s.disk_total.saturating_sub(s.disk_used)), "num")
+            readout(mut v, "Total", bytes(s.disk_total), "num")
         }
         v.div(class: "pair") { v =>
             rate_panel(mut v, "in", "key in", "Reads", s.read_bps, reads, rate_ceiling(reads))
@@ -220,6 +230,7 @@ priv fn machine_block(s: model.Sample, mut v: web.View<Msg>) {
     v.section(class: "block") { v =>
         v.h2 { v => v.text("Machine") }
         v.el("dl", class: "readouts") { v =>
+            if !s.os.is_empty() { readout(mut v, "Operating system", s.os.clone(), "num") }
             readout(mut v, "Processes", "${s.procs}", "num")
             readout(mut v, "TCP connections open", "${s.tcp_open}", "num")
             readout(mut v, "Uptime", uptime(s.uptime_s), "num")

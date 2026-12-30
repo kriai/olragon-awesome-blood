@@ -220,6 +220,17 @@ pub fn core_permille(ticks: u64, ms: u64) -> u64 {
     (ticks * 1000000u64 / TICKS_PER_S + ms / 2u64) / ms
 }
 
+/// `PRETTY_NAME` of /etc/os-release, without its quotes; empty when there is none.
+pub fn parse_os_name(os_release: str) -> str {
+    let lines = os_release.split("\n")
+    for i in 0..lines.len() {
+        if !lines[i].starts_with("PRETTY_NAME=") { continue }
+        let value = lines[i].replace("PRETTY_NAME=", "").replace("\"", "")
+        return value.trim().clone()
+    }
+    ""
+}
+
 /// Established connections in `/proc/net/tcp` or `tcp6`.
 pub fn parse_tcp(text: str) -> u64 {
     let n = 0u64

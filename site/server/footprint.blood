@@ -1,0 +1,89 @@
+/// How much disk the server's own directories hold. Walking them is slow, so it is done at the
+/// start and then every ten minutes on a thread of its own, never for a request.
+namespace awesome_blood.server
+
+priv const MEASURE_EVERY: std.time.Duration = std.time.seconds(600)
+/// A walk stops here, so a folder that is not what it should be cannot hold the thread for ever.
+priv const MOST_ENTRIES: u64 = 200000u64
+
+/// The directories to walk: those given, less any that is empty, repeated or inside another.
+pub fn outer_dirs(dirs: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..dirs.len() {
+        if dirs[i].is_empty() || out.contains(dirs[i].clone()) { continue }
+        let inside = for j in 0..dirs.len() {
+            if !dirs[j].is_empty() && dirs[i].starts_with("${dirs[j]}/") { break true }
+        } else { false }
+        if !inside { out.push(dirs[i].clone()) }
+    }
+    out
+}
+
+/// The length of every file under `dir`. Links are not followed; what cannot be read counts 0.
+pub fn tree_bytes(dir: str) -> u64 needs { std.sys.Fs } {
+    let total = 0u64
+    let seen = 0u64
+    let todo: Vec<str> = [dir.clone()]
+    while seen < MOST_ENTRIES {
+        if todo.is_empty() { break }
+        let path = todo.pop() ?? ""
+        let found: Result<Vec<std.sys.DirEntry>, std.sys.IoError> = try { std.sys.Fs.list(path)? }
+        let .Ok(entries) = move found else { continue }
+        for i in 0..entries.len() {
+            seen += 1u64
+            let inner = "${path}/${entries[i].name}"
+            if entries[i].kind == .Dir {
+                todo.push(move inner)
+            } else if entries[i].kind == .File {
+                let stat: Result<std.sys.Stat, std.sys.IoError> = try { std.sys.Fs.stat(inner)? }
+                if stat is .Ok(file) { total += file.len }
+            }
+        }
+    }
+    total
+}
+
+/// The server's own folders with their links followed: where its program is, and `others`.
+pub fn own_dirs(others: [str]) -> Vec<str> needs { std.sys.Fs } {
+    let found: Vec<str> = []
+    let program: Result<str, std.sys.IoError> = try { std.sys.Fs.read_link("/proc/self/exe")? }
+    if program is .Ok(path) {
+        let parts = path.split("/")
+        let folder = path[0u64..(path.len() - parts[parts.len() - 1u64].len() - 1u64)].clone()
+        found.push(move folder)
+    }
+    for i in 0..others.len() {
+        if others[i].is_empty() { continue }
+        let real: Result<str, std.sys.IoError> = try { std.sys.Fs.resolve(others[i].clone())? }
+        if real is .Ok(path) { found.push(path.clone()) }
+    }
+    outer_dirs(found.view_of())
+}
+
+pub shareable service Footprint {
+    fn measure()
+    /// The last figure; 0 before the first.
+    fn bytes() -> u64
+}
+
+pub layer Footprint.Walked(dirs: Vec<str>): Footprint needs { std.sys.Fs } {
+    let held: std.sync.Atomic<u64> = std.sync.Atomic.new(0u64)
+
+    fn measure() {
+        let total = 0u64
+        for i in 0..dirs.len() { total += tree_bytes(dirs[i].clone()) }
+        held.store(total, .Relaxed)
+    }
+
+    fn bytes() -> u64 { held.load(.Relaxed) }
+}
+
+/// Measures again every ten minutes until cancelled.
+pub fn measure_loop() -> () needs { Footprint, std.tasks.Tasks } {
+    loop {
+        // Fails when the server has stopped and the task is cancelled.
+        let slept: Result<(), std.tasks.Cancelled> = try { std.tasks.sleep(MEASURE_EVERY)? }
+        if slept is .Err(_) { break }
+        Footprint.measure()
+    }
+}
