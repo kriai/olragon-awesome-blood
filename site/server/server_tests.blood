@@ -112,3 +112,33 @@ test "a quiet row keeps its anchor, its pictures and its dimming, in sections an
         assert page.contains("quiet since Jan 2020")
     }
 }
+
+priv fn put_signals(dir: str, checked: str, stars: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let signals = model.Signals { checked: checked.clone(), repos: [model.Signal { repo: "o/r", stars }] }
+    std.sys.Fs.make_dir_all(dir)?
+    std.sys.write_text("${dir}/signals.json", std.json.encode(signals))?
+}
+
+priv fn stars_read() -> u64 needs { std.sys.Fs } {
+    let found = newest_signals("live", "rel")
+    if found.repos.is_empty() { 0u64 } else { found.repos[0u64].stars }
+}
+
+test "of the server's signals and the shipped ones, the later check is shown" {
+    provide { std.sys.MemFs } {
+        assert stars_read() == 0u64
+        put_signals("rel/data", "2026-12-30T07:05:00Z", 1u64)?
+        assert stars_read() == 1u64
+        // An older seeded copy in the writable folder does not hide it.
+        put_signals("live", "2026-12-30T05:54:00Z", 2u64)?
+        assert stars_read() == 1u64
+        put_signals("live", "2026-12-31T03:20:00Z", 3u64)?
+        assert stars_read() == 3u64
+        // A tie goes to the writable folder.
+        put_signals("live", "2026-12-30T07:05:00Z", 4u64)?
+        assert stars_read() == 4u64
+        // A file that does not decode is passed over.
+        std.sys.write_text("live/signals.json", "{")?
+        assert stars_read() == 1u64
+    }
+}

@@ -6,19 +6,41 @@ pub shareable service FeedData {
     fn read() -> feeds.Source
 }
 
-/// Jobs on the server write to the writable `--data` folder, which wins. A release keeps the files it
-/// shipped with in `data/`; in a checkout the jobs write them to `site/data/`.
-priv fn data_text(data: str, root: str, name: str) -> Option<str> needs { std.sys.Fs } {
+/// Jobs on the server write to the writable `--data` folder. A release keeps the files it shipped
+/// with in `data/`; in a checkout the jobs write them to `site/data/`. In that order.
+priv fn data_paths(data: str, root: str, name: str) -> Vec<str> {
     let paths: Vec<str> = []
     if !data.is_empty() { paths.push("${data}/${name}") }
     paths.push("${root}/data/${name}")
     paths.push("${root}/site/data/${name}")
+    paths
+}
+
+/// The first file there is.
+priv fn data_text(data: str, root: str, name: str) -> Option<str> needs { std.sys.Fs } {
+    let paths = data_paths(data, root, name)
     for i in 0..paths.len() {
         try { return .Some(std.sys.Fs.read_text(paths[i])?) } catch {
             std.sys.IoError { .. } | std.Malformed { .. } => continue,
         }
     }
     .None
+}
+
+/// Both the server's job and a deploy bring signals, so the ones checked last are shown, wherever
+/// they are; a tie goes to the `--data` folder.
+priv fn newest_signals(data: str, root: str) -> model.Signals needs { std.sys.Fs } {
+    let paths = data_paths(data, root, "signals.json")
+    let best: Option<model.Signals> = .None
+    for i in 0..paths.len() {
+        let got: Result<model.Signals, std.json.Bad> = try {
+            std.json.decode<model.Signals>(std.sys.Fs.read_text(paths[i]) ?? "")?
+        }
+        let .Ok(found) = got else { continue }
+        let newer = if best is .Some(b) { found.checked > b.checked } else { true }
+        if newer { best = .Some(found.clone()) }
+    }
+    best ?? model.Signals {}
 }
 
 priv fn read_source(data: str, root: str) -> feeds.Source needs { std.sys.Fs } {
@@ -29,10 +51,7 @@ priv fn read_source(data: str, root: str) -> feeds.Source needs { std.sys.Fs } {
         let changes: Result<Vec<feeds.Day>, std.json.Bad> = try { feeds.parse_changes(text)? }
         if changes is .Ok(_) { source.changes = changes.ok().unwrap_or([]) }
     }
-    if data_text(data, root, "signals.json") is .Some(text) {
-        let signals: Result<model.Signals, std.json.Bad> = try { std.json.decode<model.Signals>(text)? }
-        if signals is .Ok(found) { source.signals = found.clone() }
-    }
+    source.signals = newest_signals(data, root)
     source
 }
 
