@@ -152,6 +152,21 @@ test "the GPU gets the meshes once and a small frame after" {
     assert b[0u64] == 0x42u8 && b[1u64] == 0x57u8 && b[2u64] == 0x47u8 && b[3u64] == 0x4cu8
 }
 
+test "the X-ray paints the skeleton first and the heart last, and farther first within a layer" {
+    let meshes: Vec<scene.Mesh> = []
+    meshes.push(scene.box_mesh("heart", 0u8, 0u32, [-10.0, 30.0, -10.0], [10.0, 50.0, 10.0]))
+    meshes.push(scene.box_mesh("near rib", 1u8, 0u32, [-10.0, -50.0, -10.0], [10.0, -30.0, 10.0]))
+    meshes.push(scene.box_mesh("far rib", 1u8, 0u32, [-10.0, 0.0, -10.0], [10.0, 20.0, 10.0]))
+    let layers: Vec<scene.Layer> = []
+    layers.push(scene.Layer { id: 0u8, name: "heart", on: true })
+    layers.push(scene.Layer { id: 1u8, name: "skeleton", on: true })
+    let m = scene.Model { meshes: move meshes, layers: move layers }
+    let view = scene.View.front(100u32, 100u32)
+    let order = mesh_order(m, view, Camera.of(m, none(), view, 1.0))
+    assert order == [2u64, 1u64, 0u64]
+    assert xray_of(m, 0u8).alpha > xray_of(m, 1u8).alpha
+}
+
 priv fn ms(since: u64) -> u64 { (std.perf.now_ns() - since) / 1000000u64 }
 
 test "frame times on a 50,000 triangle model" {

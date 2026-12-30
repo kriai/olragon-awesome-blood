@@ -2,8 +2,9 @@
 /// `frame` sends the view, the vessels and the cells.
 ///
 /// The runner's context has no depth buffer and no depth test, so hidden surfaces cannot be removed
-/// exactly. The body is drawn as an X-ray instead: only front faces, translucent, denser toward the
-/// outline, meshes from far to near. The vessels and cells are drawn over it.
+/// exactly. The body is drawn as an X-ray on purpose: only front faces, translucent, denser toward the
+/// outline, layer by layer from the faint skeleton to the heart (`xray_of`), far to near within a
+/// layer. The vessels and cells are drawn over it at full strength.
 namespace render
 
 priv const MESH_PROGRAM: u32 = 1u32
@@ -35,13 +36,14 @@ in vec3 v_nrm;
 in vec3 v_to_eye;
 uniform vec3 u_light;
 uniform vec3 u_color;
+uniform float u_alpha;
 out vec4 o;
 void main() {
   if (!gl_FrontFacing) discard;
   vec3 n = normalize(v_nrm);
   float lit = 0.28 + 0.72 * max(dot(n, u_light), 0.0);
   float rim = 1.0 - abs(dot(n, normalize(v_to_eye)));
-  o = vec4(u_color * lit, 0.65 + 0.35 * rim * rim);
+  o = vec4(u_color * lit, u_alpha + (1.0 - u_alpha) * 0.35 * rim * rim);
 }"#
 
 priv const VESSEL_VS: str = r#"#version 300 es
@@ -108,7 +110,31 @@ pub fn upload(mut g: web.GpuBuf, model: scene.Model) {
     }
 }
 
-/// The shown meshes, far to near by the middle of their boxes.
+/// How a layer shows in the X-ray: its turn to be painted (later covers earlier) and its opacity.
+@derive(Copy)
+priv struct Xray {
+    turn: u64
+    alpha: f32
+}
+
+/// By layer name; a layer the body does not have is painted between the lungs and the brain.
+priv fn xray_of(model: scene.Model, layer: u8) -> Xray {
+    let name: str = ""
+    for l in model.layers {
+        if l.id == layer { name = l.name.clone() }
+    }
+    match name {
+        "skeleton" | "bone" => Xray { turn: 0u64, alpha: 0.18 },
+        "lungs" => Xray { turn: 1u64, alpha: 0.28 },
+        "brain" => Xray { turn: 3u64, alpha: 0.55 },
+        "veins" => Xray { turn: 4u64, alpha: 0.75 },
+        "arteries" => Xray { turn: 5u64, alpha: 0.85 },
+        "heart" => Xray { turn: 6u64, alpha: 0.9 },
+        _ => Xray { turn: 2u64, alpha: 0.55 },
+    }
+}
+
+/// The shown meshes in painting order: by layer, then far to near by the middle of their boxes.
 priv fn mesh_order(model: scene.Model, view: scene.View, cam: Camera) -> Vec<u64> {
     let keys: Vec<u64> = []
     for i in 0..model.meshes.len() {
@@ -120,7 +146,8 @@ priv fn mesh_order(model: scene.Model, view: scene.View, cam: Camera) -> Vec<u64
             (m.bbox_min[2u64] + m.bbox_max[2u64]) * 0.5,
         ]
         let z = std.f32.clamp(cam.project(middle).z, 0.0, 1000000.0)
-        keys.push(((1000000000u64 - (z * 1000.0).to_u64()) << 16u32) | i)
+        let near_last = 1000000000u64 - (z * 1000.0).to_u64()
+        keys.push((xray_of(model, m.layer).turn << 48u32) | (near_last << 16u32) | i)
     }
     keys.sort()
     let order: Vec<u64> = []
@@ -191,6 +218,7 @@ pub fn frame(
         let m = model.meshes[i]
         let color = rgb_vec(m.rgb)
         g.uniform_3f("u_color", color[0u64], color[1u64], color[2u64])
+        g.uniform_1f("u_alpha", xray_of(model, m.layer).alpha)
         bind(mut g, FIRST_MESH_BUFFER + i.to_u32())
         g.draw_arrays(web.GPU_TRIANGLES, 0u32, m.idx.len().to_u32())
         drawn += m.triangle_count()
