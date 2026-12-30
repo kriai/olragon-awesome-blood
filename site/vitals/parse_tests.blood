@@ -21,6 +21,18 @@ test "cpu use is the busy share of the new jiffies" {
     assert permille(b, a) == 0u64
 }
 
+test "the server's own memory and processor time" {
+    assert parse_resident("Name:\tx\nVmRSS:\t   12344 kB\n") == 12344u64 * 1024u64
+    assert parse_resident("") == 0u64
+    let fields = "S 1 1 1 0 -1 4194560 900 0 0 0 250 31 0 0 20 0 3 0 100 0"
+    assert parse_self_ticks("42 (a) b (c) ${fields}\n") == 281u64
+    assert parse_self_ticks("") == 0u64
+    // One tick in ten seconds is 0.1% of a core.
+    assert core_permille(1u64, 10000u64) == 1u64
+    assert core_permille(100u64, 1000u64) == 1000u64
+    assert core_permille(5u64, 0u64) == 0u64
+}
+
 test "rates" {
     assert per_second(1000u64, 3000u64, 1000u64) == 2000u64
     assert per_second(1000u64, 3000u64, 2000u64) == 1000u64

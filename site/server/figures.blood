@@ -31,20 +31,6 @@ pub fn measure_sizes(assets_dir: str) -> Sizes needs { std.sys.Fs } {
     }
 }
 
-/// `VmRSS:    1234 kB` of `/proc/self/status`, in bytes; 0 when there is none.
-pub fn parse_resident(status: str) -> u64 {
-    let lines = status.split("\n")
-    for i in 0..lines.len() {
-        if !lines[i].starts_with("VmRSS:") { continue }
-        let words = lines[i].split(" ")
-        for j in 1..words.len() {
-            let n = std.num.parse_u64(words[j].trim()) ?? 0u64
-            if n > 0u64 { return n * 1024u64 }
-        }
-    }
-    0u64
-}
-
 /// `PRETTY_NAME` of /etc/os-release, without its quotes; empty when there is none.
 pub fn parse_os_name(os_release: str) -> str {
     let lines = os_release.split("\n")
@@ -97,7 +83,7 @@ pub layer Figures.Live(
             wasm_br: sizes.wasm_br,
             js_br: sizes.js_br,
             page_gz: page.load(.Relaxed),
-            resident: parse_resident(std.sys.Fs.read_text("/proc/self/status") ?? ""),
+            resident: vitals.parse_resident(std.sys.Fs.read_text("/proc/self/status") ?? ""),
             requests: requests.load(.Relaxed),
             up_s: std.sys.Clock.now().saturating_sub(started) / 1000000000u64,
             blood: BLOOD_VERSION.clone(),

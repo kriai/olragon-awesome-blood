@@ -44,7 +44,7 @@ const read = (view: Bun.WebView) =>
   within(
     3000,
     view.evaluate(`JSON.stringify({
-      strip: document.querySelector("polyline.total")?.getAttribute("points") ?? document.querySelector("[data-bw-island]")?.textContent ?? "",
+      strip: document.querySelector("polyline.machine")?.getAttribute("points") ?? document.querySelector("[data-bw-island]")?.textContent ?? "",
       polls: performance.getEntriesByType("resource").filter((e) => /\\/(vitals|figures)\\.json/.test(e.name)).length,
     })`) as Promise<string>,
   ).then((s) => JSON.parse(s) as { strip: string; polls: number });

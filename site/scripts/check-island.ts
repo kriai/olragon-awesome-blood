@@ -13,7 +13,7 @@ for (const path of ["/", "/vitals"]) {
   });
   await view.navigate(base + path);
   const read = () => view.evaluate(`JSON.stringify({
-    points: document.querySelector("polyline.total")?.getAttribute("points"),
+    points: document.querySelector("polyline.machine")?.getAttribute("points"),
     hydrated: document.querySelector("[data-bw-island]")?.getAttribute("data-bw-hydrated"),
     islands: document.querySelectorAll("[data-bw-island]").length,
     lines: document.querySelectorAll("polyline").length,

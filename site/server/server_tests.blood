@@ -28,11 +28,6 @@ test "only the font sheet fetched for this list is put into the page" {
     }
 }
 
-test "resident memory from /proc/self/status" {
-    assert parse_resident("Name:\tx\nVmRSS:\t   12344 kB\n") == 12344u64 * 1024u64
-    assert parse_resident("") == 0u64
-}
-
 test "the Blood version on /how is the workspace's toolchain" {
     provide { std.sys.Host } {
         let workspace = std.sys.Fs.read_text("workspace.blood") ?? ""

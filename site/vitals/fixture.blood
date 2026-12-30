@@ -45,6 +45,8 @@ pub fn fixture_sample(step: u64) -> model.Sample {
         uptime_s: 3u64 * 86400u64 + 4u64 * 3600u64 + step,
         kernel: "6.12.0",
         binary_bytes: 1992294u64,
+        site_cpu: 2u64 + noise(step, 10u64, 7u64),
+        site_rss: 13u64 * MIB + noise(step / 5u64, 11u64, MIB / 4u64),
     }
 }
 

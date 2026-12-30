@@ -33,30 +33,61 @@ priv fn dot(mut v: web.View<Msg>, value: u64, top: u64, beat: u64) {
     }
 }
 
+/// The machine's processor use with the server's own drawn on top, on one scale.
+priv fn cpu_lines(snap: model.Snapshot, top: u64) -> Vec<Line> {
+    [
+        Line { class: "machine", points: points(series(snap.ring) { p => p.cpu }, top) },
+        Line { class: "site", points: points(series(snap.ring) { p => p.site_cpu }, top) },
+    ]
+}
+
 priv fn strip_chart(snap: model.Snapshot, mut v: web.View<Msg>) {
-    let cpu = series(snap.ring) { p => p.cpu }
     let top = cpu_ceiling(snap.ring)
-    let lines: Vec<Line> = [Line { class: "total", points: points(cpu, top) }]
+    let lines = cpu_lines(snap, top)
     v.div(class: "pulse") { v =>
-        chart(mut v, "trace trace-strip", "Processor use over the last two minutes", lines)
-        dot(mut v, snap.now.cpu, top, snap.beat)
+        chart(mut v, "trace trace-strip", "Processor use over the last two minutes, this site and the whole machine", lines.view_of())
+        dot(mut v, model.site_share(snap.now), top, snap.beat)
+    }
+}
+
+/// A number as drawn: its words and its classes.
+priv struct Shown {
+    text: str
+    class: str
+}
+
+priv fn shown(move text: str, was: str, class: str, beat: u64) -> Shown {
+    let changed = text != was
+    Shown { text, class: "${class}${dip(changed, beat)}" }
+}
+
+/// A name and its readings, which wrap to the next line as one.
+priv fn group(mut v: web.View<Msg>, name: str, cpu: Shown, memory: Shown) {
+    v.span(class: "group") { v =>
+        v.span(class: "group-name") { v => v.text(name) }
+        v.span { v => v.text("CPU") }
+        v.span(class: cpu.class) { v => v.text(cpu.text) }
+        v.span(class: memory.class) { v => v.text(memory.text) }
     }
 }
 
 pub fn draw_strip(snap: model.Snapshot, mut v: web.View<Msg>) {
     let s = snap.now
     let was = snap.prev
-    let cpu_class = "num cpu${dip(percent_whole(s.cpu) != percent_whole(was.cpu), snap.beat)}"
-    let mem_class = "num${dip(bytes(s.mem_used) != bytes(was.mem_used), snap.beat)}"
-    let up_class = "num${dip(uptime(s.uptime_s) != uptime(was.uptime_s), snap.beat)}"
+    let beat = snap.beat
+    let own_cpu = shown(percent(model.site_share(s)), percent(model.site_share(was)), "num cpu", beat)
+    let own_memory = shown(bytes(s.site_rss), bytes(was.site_rss), "num cpu", beat)
+    let cpu = shown(percent_whole(s.cpu), percent_whole(was.cpu), "num", beat)
+    let memory = shown(of_total(s.mem_used, s.mem_total), of_total(was.mem_used, was.mem_total), "num", beat)
+    let up = shown(uptime(s.uptime_s), uptime(was.uptime_s), "num", beat)
     strip_chart(snap, mut v)
     v.p(class: "strip-line") { v =>
-        v.span { v => v.text("CPU ") }
-        v.span(class: cpu_class) { v => v.text(percent_whole(s.cpu)) }
-        v.span { v => v.text("Memory ") }
-        v.span(class: mem_class) { v => v.text(bytes(s.mem_used)) }
-        v.span { v => v.text("Up ") }
-        v.span(class: up_class) { v => v.text(uptime(s.uptime_s)) }
+        group(mut v, "Site", own_cpu, own_memory)
+        group(mut v, "Machine", cpu, memory)
+        v.span(class: "group") { v =>
+            v.span { v => v.text("Up") }
+            v.span(class: up.class) { v => v.text(up.text) }
+        }
         v.link("/vitals") { v => v.text("Watch the vitals") }
         v.link("/how") { v => v.text("How this site works") }
     }
@@ -71,20 +102,24 @@ priv fn rect(mut v: web.View<Msg>, class: str, x: u64, width: u64) {
     }
 }
 
-priv fn bar(mut v: web.View<Msg>, label: str, used: u64, extra: u64) {
+/// `used` then `extra`, with `site` drawn over the start of `used`.
+priv fn bar(mut v: web.View<Msg>, label: str, site: u64, used: u64, extra: u64) {
     v.el("svg", class: "gauge", label: label, role: "img") { v =>
         v.attr("viewBox", "0 0 1000 10")
         v.attr("preserveAspectRatio", "none")
         rect(mut v, "track", 0u64, 1000u64)
         rect(mut v, "used", 0u64, used)
+        if site > 0u64 { rect(mut v, "site", 0u64, site) }
         rect(mut v, "extra", used, extra)
     }
 }
 
-/// A horizontal bar over a venous track, `used` then `extra`, out of `total`.
-priv fn gauge(mut v: web.View<Msg>, label: str, used: u64, extra: u64, total: u64) {
+/// A horizontal bar over a venous track, out of `total`; `site` is a part of `used`.
+priv fn gauge(mut v: web.View<Msg>, label: str, site: u64, used: u64, extra: u64, total: u64) {
     let unit = if total >= 1000u64 { total / 1000u64 } else { 1u64 }
-    bar(mut v, label, if used > total { 1000u64 } else { used / unit }, extra / unit)
+    let filled = if used > total { 1000u64 } else { used / unit }
+    let own = if site / unit > filled { filled } else { site / unit }
+    bar(mut v, label, own, filled, extra / unit)
 }
 
 priv fn rate_panel(mut v: web.View<Msg>, class: str, key: str, name: str, value: u64, values: [u64], top: u64) {
@@ -100,20 +135,23 @@ priv fn rate_panel(mut v: web.View<Msg>, class: str, key: str, name: str, value:
 }
 
 priv fn cpu_block(snap: model.Snapshot, mut v: web.View<Msg>) {
-    let cpu_class = "num cpu big${dip(percent(snap.now.cpu) != percent(snap.prev.cpu), snap.beat)}"
+    let own = percent(model.site_share(snap.now))
+    let own_class = "num cpu big${dip(own != percent(model.site_share(snap.prev)), snap.beat)}"
+    let whole_class = "num big${dip(percent(snap.now.cpu) != percent(snap.prev.cpu), snap.beat)}"
     let load_class = "num${dip(snap.now.load1 != snap.prev.load1, snap.beat)}"
     let top = cpu_ceiling(snap.ring)
-    let lines: Vec<Line> = []
-    for c in 0..snap.now.cores.len() {
-        let core = series(snap.ring) { p => p.cores.get_cloned(c) ?? 0u64 }
-        lines.push(Line { class: "core", points: points(core, top) })
-    }
-    lines.push(Line { class: "total", points: points(series(snap.ring) { p => p.cpu }, top) })
+    let lines = cpu_lines(snap, top)
     v.section(class: "block") { v =>
-        chart(mut v, "trace trace-large", "Processor use over the last two minutes, one thin line per core", lines)
-        v.p(class: "scale") { v => v.text("Top of chart ${percent_whole(top)}") }
+        v.h2 { v => v.text("CPU") }
+        v.p(class: "chart-key") { v =>
+            v.span(class: "key site") { v => v.text("This site") }
+            v.span(class: "key machine") { v => v.text("Whole machine") }
+        }
+        chart(mut v, "trace trace-large", "Processor use over the last two minutes, this site and the whole machine", lines.view_of())
+        v.p(class: "scale") { v => v.text("Top of chart ${percent_whole(top)} of the machine") }
         v.el("dl", class: "readouts") { v =>
-            readout(mut v, "CPU", percent(snap.now.cpu), cpu_class)
+            readout(mut v, "This site", own, own_class)
+            readout(mut v, "Whole machine", percent(snap.now.cpu), whole_class)
             readout(mut v, "Load, 1, 5 and 15 minutes", "${load(snap.now.load1)}  ${load(snap.now.load5)}  ${load(snap.now.load15)}", load_class)
             readout(mut v, "Cores", "${snap.now.cores.len()}", "num")
         }
@@ -122,13 +160,17 @@ priv fn cpu_block(snap: model.Snapshot, mut v: web.View<Msg>) {
 
 priv fn memory_block(s: model.Sample, was: model.Sample, beat: u64, mut v: web.View<Msg>) {
     let free = s.mem_total.saturating_sub(s.mem_used + s.mem_cache)
-    let used_class = "num used${dip(bytes(s.mem_used) != bytes(was.mem_used), beat)}"
+    let others = s.mem_used.saturating_sub(s.site_rss)
+    let own_class = "num cpu${dip(bytes(s.site_rss) != bytes(was.site_rss), beat)}"
+    let used_class = "num used${dip(bytes(others) != bytes(was.mem_used.saturating_sub(was.site_rss)), beat)}"
     let cache_class = "num cache${dip(bytes(s.mem_cache) != bytes(was.mem_cache), beat)}"
+    let label = "Memory: this site uses ${bytes(s.site_rss)}, the whole machine ${of_total(s.mem_used, s.mem_total)}"
     v.section(class: "block") { v =>
         v.h2 { v => v.text("Memory") }
-        gauge(mut v, "Memory in use and in cache", s.mem_used, s.mem_cache, s.mem_total)
+        gauge(mut v, label, s.site_rss, s.mem_used, s.mem_cache, s.mem_total)
         v.el("dl", class: "readouts") { v =>
-            readout(mut v, "Used", bytes(s.mem_used), used_class)
+            readout(mut v, "This site", bytes(s.site_rss), own_class)
+            readout(mut v, "Everything else", bytes(others), used_class)
             readout(mut v, "Cache", bytes(s.mem_cache), cache_class)
             readout(mut v, "Free", bytes(free), "num")
             readout(mut v, "Total", bytes(s.mem_total), "num")
@@ -143,7 +185,7 @@ priv fn disk_block(snap: model.Snapshot, mut v: web.View<Msg>) {
     let writes = series(snap.ring) { p => p.write_bps }
     v.section(class: "block") { v =>
         v.h2 { v => v.text("Disk") }
-        gauge(mut v, "Disk space in use", s.disk_used, 0u64, s.disk_total)
+        gauge(mut v, "Disk space in use", 0u64, s.disk_used, 0u64, s.disk_total)
         v.el("dl", class: "readouts") { v =>
             readout(mut v, "Used", "${bytes(s.disk_used)} of ${bytes(s.disk_total)}", "num used")
         }

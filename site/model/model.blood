@@ -28,13 +28,16 @@ pub struct Sample {
     pub uptime_s: u64 = 0u64
     pub kernel: str = ""
     pub binary_bytes: u64 = 0u64
+    /// This server's own process: processor use in tenths of a percent of one core, and resident bytes.
+    pub site_cpu: u64 = 0u64
+    pub site_rss: u64 = 0u64
 }
 
 /// The part of a reading that a trace draws.
-@derive(Eq, Show, Default, std.Json, web.Wire)
+@derive(Copy, Eq, Show, Default, std.Json, web.Wire)
 pub struct Point {
     pub cpu: u64 = 0u64
-    pub cores: Vec<u64> = []
+    pub site_cpu: u64 = 0u64
     pub read_bps: u64 = 0u64
     pub write_bps: u64 = 0u64
     pub rx_bps: u64 = 0u64
@@ -100,12 +103,18 @@ pub struct Snapshot {
 pub fn point_of(s: Sample) -> Point {
     Point {
         cpu: s.cpu,
-        cores: s.cores.clone(),
+        site_cpu: site_share(s),
         read_bps: s.read_bps,
         write_bps: s.write_bps,
         rx_bps: s.rx_bps,
         tx_bps: s.tx_bps,
     }
+}
+
+/// The server's processor use on the scale of `cpu`: tenths of a percent of the whole machine.
+pub fn site_share(s: Sample) -> u64 {
+    let cores = if s.cores.is_empty() { 1u64 } else { s.cores.len() }
+    (s.site_cpu + cores / 2u64) / cores
 }
 
 /// Appends a reading and drops the points older than `RING`.

@@ -9,7 +9,19 @@ pub struct Previous {
     pub disk_io: Counters = Counters { incoming: 0u64, outgoing: 0u64 }
     pub space: Disk = Disk { total: 0u64, used: 0u64 }
     pub space_at_ms: u64 = 0u64
+    /// This process's ticks at the last reads, oldest first.
+    pub own: Vec<OwnTicks> = []
 }
+
+@derive(Copy)
+pub struct OwnTicks {
+    pub at_ms: u64
+    pub ticks: u64
+}
+
+/// The server's use is averaged over this many readings. One tick is 10 ms, which over a single
+/// second reads as 0% or 1% and nothing between.
+priv const OWN_READS: u64 = 10u64
 
 /// How often `df` runs: space changes slowly and a process is not free.
 priv const SPACE_EVERY_MS: u64 = 30000u64
@@ -66,7 +78,10 @@ pub layer Vitals.Proc(move previous: std.sync.Mutex<Previous>): Vitals needs { s
             .None
         }
 
+        let ticks = parse_self_ticks(file_text("/proc/self/stat"))
+
         let sample = model.Sample {
+            site_rss: parse_resident(file_text("/proc/self/status")),
             load1: load.one,
             load5: load.five,
             load15: load.fifteen,
@@ -99,6 +114,14 @@ pub layer Vitals.Proc(move previous: std.sync.Mutex<Previous>): Vitals needs { s
             }
             sample.disk_total = p.space.total
             sample.disk_used = p.space.used
+            p.own.push(OwnTicks { at_ms: now_ms, ticks })
+            let n = p.own.len()
+            if n > OWN_READS + 1u64 {
+                let kept = p.own.slice(n - OWN_READS - 1u64, n)
+                p.own = move kept
+            }
+            let oldest = p.own[0u64]
+            sample.site_cpu = core_permille(ticks.saturating_sub(oldest.ticks), now_ms.saturating_sub(oldest.at_ms))
             p.at_ms = now_ms
             p.cpu = cpu.clone()
             p.net = net

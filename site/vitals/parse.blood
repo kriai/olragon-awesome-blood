@@ -192,6 +192,34 @@ pub fn parse_diskstats(text: str) -> Counters {
     Counters { incoming: read, outgoing: written }
 }
 
+/// `VmRSS:    1234 kB` of `/proc/self/status`, in bytes; 0 when there is none.
+pub fn parse_resident(status: str) -> u64 {
+    let lines = status.lines()
+    for i in 0..lines.len() {
+        let f = words(lines[i])
+        if f.len() > 1u64 && f[0u64] == "VmRSS:" { return number(f[1u64]) * 1024u64 }
+    }
+    0u64
+}
+
+/// The processor time of `/proc/self/stat`, user plus system, in clock ticks. The name in brackets
+/// may hold spaces, so fields are counted after its last bracket: utime is field 14, stime 15.
+pub fn parse_self_ticks(stat: str) -> u64 {
+    let parts = stat.split(") ")
+    if parts.len() < 2u64 { return 0u64 }
+    let f = words(parts[parts.len() - 1u64].trim())
+    at(f, 11u64) + at(f, 12u64)
+}
+
+/// Ticks a second of the times in `/proc`: 100 on Linux for x86-64 and arm64.
+priv const TICKS_PER_S: u64 = 100u64
+
+/// Processor use of one core, in tenths of a percent, from the ticks spent over `ms`.
+pub fn core_permille(ticks: u64, ms: u64) -> u64 {
+    if ms == 0u64 { return 0u64 }
+    (ticks * 1000000u64 / TICKS_PER_S + ms / 2u64) / ms
+}
+
 /// Established connections in `/proc/net/tcp` or `tcp6`.
 pub fn parse_tcp(text: str) -> u64 {
     let n = 0u64

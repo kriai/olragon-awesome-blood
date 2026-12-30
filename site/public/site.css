@@ -27,15 +27,19 @@ main { padding: 32px var(--gutter) 64px; }
 .trace-strip { height: 56px; }
 .trace-large { height: 200px; }
 .trace-small { height: 72px; }
-.total, .out { stroke: var(--accent); }
-.core { stroke: var(--rule); }
-.trace .core { stroke-width: 1px; }
+.site, .out { stroke: var(--accent); }
+.machine { stroke: var(--dim); }
+.trace .machine { stroke-width: 1px; }
 .in { stroke: var(--warm); }
 
 /* Home strip */
 .top { padding-top: 8px; }
 .strip-line { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; max-width: none; padding: 8px var(--gutter) 0; font-size: 14px; color: var(--dim); }
 .strip-line .num { margin-right: 16px; }
+.strip-line .group { display: inline-flex; align-items: baseline; gap: 8px; white-space: nowrap; margin-right: 24px; }
+.strip-line .group .num { margin-right: 0; }
+.strip-line .group .num + .num { margin-left: 8px; }
+.group-name { margin-right: 2px; }
 .num { font-family: var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; }
 .cpu { color: var(--accent); }
 
@@ -78,6 +82,10 @@ section + section { margin-top: 48px; }
 .gauge .track { fill: var(--rule); }
 .gauge .used { fill: var(--warm); }
 .gauge .extra { fill: var(--dim); }
+.gauge .site { fill: var(--accent); }
+.chart-key { display: flex; gap: 24px; font-size: 14px; margin-bottom: 8px; }
+.key.site { color: var(--accent); }
+.key.machine { color: var(--dim); }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; margin-top: 24px; }
 .panel-head { display: flex; justify-content: space-between; margin-bottom: 4px; }
 .key.in { color: var(--warm); }

@@ -20,6 +20,12 @@ priv fn counted(n: u64, mut recent: Vec<Sample>) -> Snapshot {
     snap
 }
 
+test "the site's share is on the whole machine's scale" {
+    assert site_share(Sample { site_cpu: 30u64 }) == 30u64
+    assert site_share(Sample { site_cpu: 30u64, cores: [1u64, 2u64] }) == 15u64
+    assert point_of(Sample { site_cpu: 5u64, cores: [1u64, 2u64] }).site_cpu == 3u64
+}
+
 test "a poll gets the readings it has not seen" {
     let recent: Vec<Sample> = []
     let snap = counted(5u64, mut recent)
