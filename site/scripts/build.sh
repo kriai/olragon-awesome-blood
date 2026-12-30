@@ -26,7 +26,13 @@ fi
 bun scripts/contrast.ts "${SITE_JSON:-../site.json}"
 
 mkdir -p dist
+# The server keeps compressed siblings it finds, so old ones must not outlive their file.
+rm -f dist/*.br dist/*.gz
 blood build wasm.bw_call -o dist/island.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full
 cp .vendor/blood-web/js/blood-boot.min.js .vendor/blood-web/js/blood-net.min.js .vendor/blood-web/js/blood-motion.min.js dist/
-cp public/site.css public/favicon.svg dist/
+blood build editor_wasm.bw_call -o dist/body.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full
+cp .vendor/blood-web/js/blood-canvas2d.min.js .vendor/blood-web/js/blood-gpu.min.js dist/
+cp public/body/body-coarse.bmesh public/body/body-fine.bmesh dist/
+cp public/body/flow.json dist/body-flow.json
+cp public/site.css public/favicon.svg public/body-page.js dist/
 [ "${1:-}" = "--assets" ] || blood build awesome_blood.server.main -o dist/server

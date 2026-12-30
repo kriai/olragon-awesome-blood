@@ -73,7 +73,7 @@ for (const [name, from] of Object.entries(optional)) {
 for (const f of ["globe.svg", "github.svg", "x.svg"]) await Bun.write(`${out}/assets/${f}`, Bun.file(`${src}/assets/${f}`));
 // The release is read-only on the server, so the compressed siblings are made here.
 for (const f of readdirSync(`${clean}dist`, { withFileTypes: true })) {
-  if (!f.isFile() || !/\.(css|js|svg|wasm)$/.test(f.name)) continue;
+  if (!f.isFile() || !/\.(css|js|svg|wasm|json|bmesh)$/.test(f.name)) continue;
   const bytes = new Uint8Array(await Bun.file(`${clean}dist/${f.name}`).arrayBuffer());
   await Bun.write(`${out}/dist/${f.name}`, bytes);
   if (bytes.length <= 256) continue;

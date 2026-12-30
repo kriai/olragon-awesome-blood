@@ -37,7 +37,8 @@ priv fn prepare_assets(dir: str, favicon: str) -> str needs { std.sys.Fs } fails
         let path = "${dir}/${names[i]}"
         let data = std.sys.Fs.read(path)?
         all.push_bytes(data)
-        let _ = web.http.precompress_file(path)
+        // A deploy or an earlier start has made them; the largest file takes seconds to compress.
+        if !(std.sys.Fs.exists("${path}.br") ?? false) { let _ = web.http.precompress_file(path) }
     }
     let digest = std.hash.blake3(all.view_of())
     std.enc.hex_str(digest[0u64..6u64])
@@ -62,11 +63,12 @@ priv fn load(config: siteconf.Config, root: str, assets: str, media: str) -> Loa
     let favicon = themed_favicon(std.sys.Fs.read_text("${assets_dir}/favicon.svg")?, config)
     let version = prepare_assets(assets_dir, favicon)?
     let found = load_discover(root, config)?
+    let body: Option<BodyData> = if config.body { .Some(load_body(assets_dir)?) } else { .None }
     // A scan that was never run has no page, so nothing links one.
     let served = config.clone()
     if found.scan.is_empty() { served.scan = .None }
     let settings = Settings {
-        config: move served, favicon, assets_dir, media_dir, version, entry_count: list.entries.len(),
+        config: move served, body, favicon, assets_dir, media_dir, version, entry_count: list.entries.len(),
         tasks: found.tasks.clone(), scan_html: found.scan.clone(), scanned: found.scanned.clone(),
     }
     Loaded { settings, list: move list, icons: move icons }

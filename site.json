@@ -12,6 +12,7 @@
   "palette": {"ground": "#140b0c", "text": "#f2e8e3", "accent": "#ef3b4f", "warm": "#d9b98a", "dim": "#a8928d", "rule": "#6b1a26"},
   "fonts": {"display": "Big Shoulders Display", "body": "Atkinson Hyperlegible Next", "mono": "Atkinson Hyperlegible Mono"},
   "instrument": "vitals",
+  "body": true,
   "share": {"label": "Blood", "ext": [".blood"]},
   "scan": {"query": "filename:package.blood", "what": "a Blood package file"},
   "how": {"engine": {

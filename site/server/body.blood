@@ -1,0 +1,90 @@
+/// The body: /body/editor, and /body for a terminal.
+namespace awesome_blood.server
+
+pub struct BodyData {
+    /// The light `.bmesh` file, decoded for each frame the server draws.
+    pub coarse: Vec<u8>
+    pub flow: str
+}
+
+pub fn load_body(assets_dir: str) -> BodyData needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    BodyData {
+        coarse: std.sys.Fs.read("${assets_dir}/body-coarse.bmesh")?,
+        flow: std.sys.Fs.read_text("${assets_dir}/body-flow.json")?,
+    }
+}
+
+/// The model and graph as the renderer takes them; a file that cannot be read gives an empty one.
+priv fn decoded(data: BodyData) -> (scene.Model, scene.Flow) {
+    let got: Result<scene.Model, scene.BadModel> = try { scene.decode_bmesh(data.coarse)? }
+    let model = match move got {
+        .Ok(m) => move m,
+        .Err(_) => scene.Model { meshes: [], layers: [] },
+    }
+    let flow = match editor.read_flow(data.flow) {
+        .Ok(f) => f.clone(),
+        .Err(_) => scene.Flow { nodes: [], edges: [] },
+    }
+    (move model, move flow)
+}
+
+/// The body in characters, with the credit its data asks for.
+pub fn body_text(data: BodyData, colour: bool) -> str {
+    let (model, flow) = decoded(data)
+    "${editor.terminal(model, flow, colour)}\nAnatomy: BodyParts3D, (c) The Database Center for Life Science, CC BY-SA 2.1 Japan\n"
+}
+
+/// Whether a terminal client should get colour.
+pub fn wants_colour(agent: str, query: str) -> bool {
+    (agent.starts_with("curl/") || agent.starts_with("Wget/")) && !query.contains("nocolor")
+}
+
+priv const LICENCE_URL: str = "https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html"
+
+priv fn body_page_body(config: siteconf.Config, poster: str, props: editor.Props, wasm: str, mut v: web.View<web.Empty>) {
+    v.main_el(class: "body-page") { v =>
+        v.p(class: "back") { v => v.link("/") { v => v.text(config.name) } }
+        v.h1 { v => v.text("The body") }
+        v.p(class: "lead") { v => v.text("A body with its blood going round, drawn by code written in Blood.") }
+        v.div(class: "editor") { v =>
+            v.div(class: "poster") { v => v.html(web.Html.trusted(poster)) }
+            v.island(web.Part.with(editor.part(), props.clone()), src: wasm)
+            v.p(class: "meter") { v => v.attr("id", "body-meter") }
+        }
+        v.p(class: "credit") { v =>
+            v.text("Anatomy: ")
+            v.link(LICENCE_URL) { v => v.text("BodyParts3D, (c) The Database Center for Life Science, CC BY-SA 2.1 Japan") }
+        }
+    }
+    footer(config, mut v)
+}
+
+/// The editor with the frame for `query` already drawn.
+pub fn body_editor_page(data: BodyData, query: str) -> str needs { Site } {
+    let version = Site.version()
+    let config = Site.config()
+    let (model, flow) = decoded(data)
+    let settings = editor.settings_of(query)
+    let parts = editor.parts_from(query, editor.parts_of(model))
+    let poster = editor.poster(move model, flow, settings, parts).text.clone()
+    let props = editor.Props {
+        settings,
+        parts: move parts,
+        coarse_url: asset_url(version, "body-coarse.bmesh"),
+        fine_url: asset_url(version, "body-fine.bmesh"),
+        flow_url: asset_url(version, "body-flow.json"),
+    }
+    let wasm = asset_url(version, "body.wasm")
+    let scripts: Vec<str> = [
+        asset_url(version, "blood-canvas2d.min.js"), asset_url(version, "blood-gpu.min.js"),
+        asset_url(version, "body-page.js"),
+    ]
+    let meta = PageMeta {
+        title: "The body: ${config.name}",
+        description: "A model of the body with its circulation, drawn four ways by code written in Blood.",
+        path: "/body/editor",
+        noindex: true,
+        scripts: move scripts,
+    }
+    document(version, meta) { v => body_page_body(config, poster, props, wasm, mut v) }
+}

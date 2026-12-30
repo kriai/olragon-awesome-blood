@@ -16,6 +16,8 @@ Package {
         Dep { name: "feeds" }
         Dep { name: "discover" }
         Dep { name: "ui" }
+        Dep { name: "editor" }
+        Dep { name: "scene" }
         Dep { name: "vitals", caps: [.Fs, .Process] }
         Dep { name: "visitors", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
     ]

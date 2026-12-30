@@ -17,6 +17,8 @@ pub struct Settings {
     /// The rows of /scan; empty without a scan.
     pub scan_html: str
     pub scanned: str
+    /// The body's light model and circulation graph; none when the list has no body pages.
+    pub body: Option<BodyData> = .None
 }
 
 pub shareable service Site {
@@ -29,6 +31,7 @@ pub shareable service Site {
     fn tasks() -> discover.Tasks
     fn scan_html() -> str
     fn scanned() -> str
+    fn body() -> Option<BodyData>
 }
 
 pub layer Site.Fixed(settings: Settings): Site {
@@ -41,11 +44,16 @@ pub layer Site.Fixed(settings: Settings): Site {
     fn tasks() -> discover.Tasks { settings.tasks.clone() }
     fn scan_html() -> str { settings.scan_html.clone() }
     fn scanned() -> str { settings.scanned.clone() }
+    fn body() -> Option<BodyData> { settings.body.clone() }
 }
 
 /// Every file served under `/assets/`. The build script writes them all into one folder.
 pub fn asset_names() -> Vec<str> {
-    ["site.css", "favicon.svg", "island.wasm", "blood-boot.min.js", "blood-net.min.js", "blood-motion.min.js"]
+    [
+        "site.css", "favicon.svg", "island.wasm", "blood-boot.min.js", "blood-net.min.js", "blood-motion.min.js",
+        "body.wasm", "blood-canvas2d.min.js", "blood-gpu.min.js", "body-page.js",
+        "body-coarse.bmesh", "body-fine.bmesh", "body-flow.json",
+    ]
 }
 
 /// The favicon file is drawn in two colours; they become the ground and the accent.

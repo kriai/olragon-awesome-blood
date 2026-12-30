@@ -166,6 +166,20 @@ else
   echo "ok media: none in this folder, unsafe names refused"
 fi
 
+if [ "$ROOT" = .. ]; then
+  curl -s "$BASE/body/editor" >"$TMP/body.html"
+  grep -q '<svg' "$TMP/body.html" && grep -q 'BodyParts3D' "$TMP/body.html" || fail "/body/editor has no frame or credit"
+  curl -s "$BASE/body/editor?view=ascii&set=1" | grep -q 'value="ascii" checked' || fail "/body/editor ignores its query"
+  curl -s "$BASE/body" | grep -q 'BodyParts3D' || fail "/body has no text frame"
+  ! grep -q 'href="/body' "$TMP/home.html" || fail "/ links the body"
+  for f in $(grep -o '/assets/[^"&]*' "$TMP/body.html" | sort -u); do
+    curl -s -D - -o /dev/null -H 'Accept-Encoding: br' "$BASE$f" | grep -qi 'immutable' || fail "$f is not immutable"
+  done
+  echo "ok /body and /body/editor"
+else
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/body/editor")" = "404" ] || fail "/body/editor on a list without a body"
+fi
+
 [ "$ROOT" != .. ] || curl -s "$BASE/changes" | grep -q '>Added<' || fail "/changes has no history"
 curl -s "$BASE/feed.xml" | python3 -I -c 'import sys,xml.dom.minidom as m; d=m.parseString(sys.stdin.buffer.read()); n=len(d.getElementsByTagName("entry")); assert n or sys.argv[1] != ".."; print("ok /feed.xml,", n, "day(s)")' "$ROOT" || fail "/feed.xml"
 curl -s "$BASE/index.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); n=len(d["entries"]); assert n == len(json.load(open(sys.argv[1]))["entries"]) and "checked" in d; assert len({e["url"] for e in d["entries"]}) == n; print("ok /index.json,", n, "entries with distinct row ids")' "$ROOT/data/entries.json" || fail "/index.json"
