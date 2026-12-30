@@ -1,0 +1,167 @@
+/// `site.json`, at the repository root: the name, address, look and services of one list.
+namespace siteconf
+
+@derive(std.Json)
+pub struct Palette {
+    pub ground: str
+    pub text: str
+    pub accent: str
+    pub warm: str
+    pub dim: str
+    /// Rules and tracks; never text.
+    pub rule: str
+}
+
+@derive(std.Json)
+pub struct Fonts {
+    pub display: str
+    pub body: str
+    pub mono: str
+}
+
+/// The sentences about the subject of the list.
+@derive(std.Json)
+pub struct Wording {
+    /// After the name in the home page's title.
+    pub title: str
+    /// "projects written in X or made for it", as it follows a count.
+    pub projects: str
+    /// The same, for programs and language models.
+    pub projects_long: str
+    /// The line under the README's title, in Markdown.
+    pub readme: str = ""
+}
+
+/// The share of a repository's bytes in files of these endings, shown on its row.
+@derive(std.Json)
+pub struct Share {
+    pub label: str
+    pub ext: Vec<str>
+}
+
+/// The code search that finds repositories nobody has read yet.
+@derive(std.Json)
+pub struct Scan {
+    pub query: str
+    /// What a found repository has: "a Blood package file".
+    pub what: str
+}
+
+/// An empty id leaves that service out.
+@derive(std.Json)
+pub struct Analytics {
+    pub ga4: str = ""
+    pub vapp: str = ""
+}
+
+@derive(std.Json)
+pub struct Config {
+    pub name: str
+    pub domain: str
+    pub tagline: str
+    /// "owner/name" on GitHub.
+    pub source: str
+    pub wording: Wording
+    pub palette: Palette
+    pub fonts: Fonts
+    /// "vitals": the home page draws the machine's processor. "none": a calm hero.
+    pub instrument: str = "vitals"
+    pub share: Option<Share> = .None
+    pub scan: Option<Scan> = .None
+    pub analytics: Analytics
+}
+
+pub fn parse(text: str) -> Config fails { std.json.Bad } {
+    std.json.decode<Config>(text)?
+}
+
+priv fn is_hex_colour(c: str) -> bool {
+    if c.len() != 7u64 || !c.starts_with("#") { return false }
+    for i in 1..7u64 {
+        let b = c.byte(i)
+        if !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')) { return false }
+    }
+    true
+}
+
+/// Letters, digits and spaces only: a font name goes into CSS and into a URL.
+priv fn is_font_name(n: str) -> bool {
+    if n.is_empty() { return false }
+    for i in 0..n.len() {
+        let b = n.byte(i)
+        if !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == ' ') { return false }
+    }
+    true
+}
+
+/// Why this file cannot be served, or nothing.
+pub fn problem(c: Config) -> Option<str> {
+    if c.name.is_empty() || c.domain.is_empty() || c.domain.contains("/") { return .Some("name and domain are needed, the domain without a scheme") }
+    if c.source.split("/").len() != 2u64 { return .Some("source is owner/name on GitHub") }
+    if c.instrument != "vitals" && c.instrument != "none" { return .Some("instrument is vitals or none") }
+    let p = c.palette.clone()
+    let colours: Vec<str> = [p.ground.clone(), p.text.clone(), p.accent.clone(), p.warm.clone(), p.dim.clone(), p.rule.clone()]
+    for i in 0..colours.len() {
+        if !is_hex_colour(colours[i]) { return .Some("palette colours are #rrggbb") }
+    }
+    if !is_font_name(c.fonts.display) || !is_font_name(c.fonts.body) || !is_font_name(c.fonts.mono) { return .Some("font names are letters, digits and spaces") }
+    .None
+}
+
+/// Reads "#rrggbb" one channel at a time; 0 for anything else.
+priv fn channel(colour: str, at: u64) -> u64 {
+    if colour.len() != 7u64 { return 0u64 }
+    let n = 0u64
+    for i in at..at + 2u64 {
+        let b = colour.byte(i)
+        let digit = if b >= 'a' { b - 'a' + 10u8 } else if b >= 'A' { b - 'A' + 10u8 } else { b - '0' }
+        n = n * 16u64 + digit.to_u64()
+    }
+    n
+}
+
+/// "dark" or "light", for the browser's own controls.
+pub fn scheme(c: Config) -> str {
+    let g = c.palette.ground.clone()
+    let luma = (channel(g, 1u64) * 299u64 + channel(g, 3u64) * 587u64 + channel(g, 5u64) * 114u64) / 1000u64
+    if luma < 128u64 { "dark" } else { "light" }
+}
+
+/// The custom properties site.css draws with.
+pub fn theme_css(c: Config) -> str {
+    let p = c.palette.clone()
+    ":root{--ground:${p.ground};--fg:${p.text};--accent:${p.accent};--warm:${p.warm};--dim:${p.dim};--rule:${p.rule};--scheme:${scheme(c)};--display:\"${c.fonts.display}\",\"Arial Narrow\",sans-serif;--body:\"${c.fonts.body}\",system-ui,sans-serif;--mono:\"${c.fonts.mono}\",ui-monospace,monospace}"
+}
+
+priv fn family(name: str, weights: str) -> str { "family=${name.replace(" ", "+")}:wght@${weights}" }
+
+pub fn fonts_url(c: Config) -> str {
+    "https://fonts.vappcdn.com/css2?${family(c.fonts.display, "700;900")}&${family(c.fonts.body, "400;700")}&${family(c.fonts.mono, "400;700")}&display=swap"
+}
+
+pub fn origin(c: Config) -> str { "https://${c.domain}" }
+
+pub fn source_url(c: Config) -> str { "https://github.com/${c.source}" }
+
+pub fn contributing_url(c: Config) -> str { "${source_url(c)}/blob/main/contributing.md" }
+
+pub fn readme_url(c: Config) -> str { "${source_url(c)}#readme" }
+
+pub fn issues_url(c: Config) -> str { "${source_url(c)}/issues/new" }
+
+/// The domain's first label, the short name of the site: in logs, user agents and /how.
+pub fn slug(c: Config) -> str {
+    let labels = c.domain.split(".")
+    labels[0u64].clone()
+}
+
+/// Empty without a share signal.
+pub fn share_label(c: Config) -> str {
+    if c.share is .Some(s) { return s.label.clone() }
+    ""
+}
+
+pub fn share_ext(c: Config) -> Vec<str> {
+    if c.share is .Some(s) { return s.ext.clone() }
+    []
+}

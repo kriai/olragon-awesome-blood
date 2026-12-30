@@ -1,13 +1,14 @@
 /// Polite downloads: one request a second to a host, a named agent, a size cap.
 namespace awesome_blood.media
 
-pub const AGENT: str = "awesome-blood-media/1 (+https://awesome-blood.olragon.com/how)"
 priv const GAP: std.time.Duration = std.time.seconds(1)
 priv const TIMEOUT_MS: u64 = 60000u64
 
 /// When each host was last asked, on the monotonic clock.
 pub struct Manners {
     pub hosts: Vec<(str, u64)> = []
+    /// The user agent: who asks, and the page that says why.
+    pub agent: str = ""
 }
 
 pub fn host_of(url: str) -> str {
@@ -40,7 +41,7 @@ pub fn get(mut m: Manners, url: str, cap: u64) -> Got needs { http.Client, std.s
     wait_turn(mut m, host_of(url))
     try {
         let req = http.ClientRequest.get(url)
-            .with_header("User-Agent", AGENT)?
+            .with_header("User-Agent", m.agent)?
             .with_timeout(http.ClientTimeout { total_ms: TIMEOUT_MS })
             .with_max_response_bytes(cap)
         let reply = http.Client.execute(req)?

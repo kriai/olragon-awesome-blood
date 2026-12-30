@@ -11,6 +11,10 @@ pub const PACE_SECONDS: i64 = 65i64
 pub struct Options {
     /// Empty without one. Sent to GitHub only; never printed or written.
     pub token: str = ""
+    /// The user agent: the list's short name, then "-signals".
+    pub agent: str = "list-signals"
+    /// File endings whose share of a repository is measured; none reads no tree.
+    pub ext: Vec<str> = []
     /// Seconds between two requests.
     pub pace_s: i64 = 0i64
 }
@@ -37,7 +41,7 @@ pub enum Reply {
 
 priv fn request(options: Options, path: str, etag: str) -> http.ClientRequest fails { http.InvalidHeader } {
     let req = http.ClientRequest.get("${API}${path}")
-        .with_header("user-agent", "awesome-blood-signals")?
+        .with_header("user-agent", options.agent)?
         .with_header("accept", "application/vnd.github+json")?
         .with_timeout(http.ClientTimeout { total_ms: TIMEOUT_MS })
         .with_max_response_bytes(MAX_REPLY_BYTES)

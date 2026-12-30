@@ -27,9 +27,11 @@ priv fn setting(flag: str, variable: str, fallback: str) -> str needs { std.sys.
     std.sys.Env.var(variable) ?? fallback.clone()
 }
 
-/// Hashes the built files into the asset version and writes their `.br` and `.gz` siblings.
-priv fn prepare_assets(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+/// Hashes the built files and the themed favicon into the asset version and writes the files'
+/// `.br` and `.gz` siblings.
+priv fn prepare_assets(dir: str, favicon: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     let all = std.bytes.Bytes.new()
+    all.push_bytes(std.bytes.of_str(favicon))
     let names = asset_names()
     for i in 0..names.len() {
         let path = "${dir}/${names[i]}"
@@ -48,7 +50,7 @@ struct Loaded {
     icons: Icons
 }
 
-priv fn load(root: str, assets: str, media: str) -> Loaded needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+priv fn load(config: siteconf.Config, root: str, assets: str, media: str) -> Loaded needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let list = catalog.parse_catalog(std.sys.Fs.read_text("${root}/data/entries.json")?)?
     let icons = Icons {
         globe: inline_icon(std.sys.Fs.read_text("${root}/assets/globe.svg")?),
@@ -57,8 +59,9 @@ priv fn load(root: str, assets: str, media: str) -> Loaded needs { std.sys.Fs } 
     }
     let assets_dir = if assets.is_empty() { "${root}/site/dist" } else { assets.clone() }
     let media_dir = if media.is_empty() { "${root}/data/media" } else { media.clone() }
-    let version = prepare_assets(assets_dir)?
-    let settings = Settings { assets_dir, media_dir, version, entry_count: list.entries.len() }
+    let favicon = themed_favicon(std.sys.Fs.read_text("${assets_dir}/favicon.svg")?, config)
+    let version = prepare_assets(assets_dir, favicon)?
+    let settings = Settings { config: config.clone(), favicon, assets_dir, media_dir, version, entry_count: list.entries.len() }
     Loaded { settings, list: move list, icons: move icons }
 }
 
@@ -127,24 +130,25 @@ struct Source {
     api: Option<visitors.Api>
 }
 
-priv fn visitor_source(flag: str) -> Option<Source> needs { std.sys.Env } {
+priv fn visitor_source(flag: str, site: str) -> Option<Source> needs { std.sys.Env } {
     let key = std.sys.Env.var("VAPP_ANALYTICS_KEY") ?? ""
-    let kind = if !flag.is_empty() { flag.clone() } else if key.is_empty() { "none" } else { "vapp" }
+    // A list without a vApp site id has nothing to ask about.
+    let kind = if !flag.is_empty() { flag.clone() } else if key.is_empty() || site.is_empty() { "none" } else { "vapp" }
     match kind {
         "none" | "fixture" => .Some(Source { kind, api: .None }),
         "vapp" => {
-            if key.is_empty() { return .None }
+            if key.is_empty() || site.is_empty() { return .None }
             let base = std.sys.Env.var("VAPP_ANALYTICS_URL") ?? "https://analytics.vapp.vn"
-            .Some(Source { kind, api: .Some(visitors.Api { base, key }) })
+            .Some(Source { kind, api: .Some(visitors.Api { base, key, site: site.clone() }) })
         },
         _ => .None,
     }
 }
 
-priv fn run(args: Args, listen: Listen, source: Source) -> () needs {
+priv fn run(config: siteconf.Config, args: Args, listen: Listen, source: Source) -> () needs {
     std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Process, std.sys.TlsRoots, std.tasks.Tasks
 } fails { std.sys.IoError, std.Malformed, std.json.Bad, http.RouteConflict } {
-    let Loaded { settings, list, icons } = load(args.root, args.assets, args.media_dir)?
+    let Loaded { settings, list, icons } = load(config, args.root, args.assets, args.media_dir)?
     let drawn: std.sync.Mutex<Drawn> = std.sync.Mutex.new(Drawn {})
     let media_dir = settings.media_dir.clone()
     provide { Site.Fixed(settings), Listing.Cached(list, icons, media_dir, drawn), FeedData.Files(args.data.clone(), args.root.clone()) } {
@@ -161,6 +165,18 @@ priv fn run(args: Args, listen: Listen, source: Source) -> () needs {
     }
 }
 
+priv fn read_config(path: str) -> Result<siteconf.Config, str> needs { std.sys.Fs } {
+    try {
+        let config = siteconf.parse(std.sys.Fs.read_text(path)?)?
+        if siteconf.problem(config) is .Some(why) { return .Err(why) }
+        .Ok(config)
+    } catch {
+        std.sys.IoError { kind, .. } => .Err("${kind}"),
+        std.Malformed { .. } => .Err("not UTF-8"),
+        std.json.Bad { .. } => .Err("not the expected shape"),
+    }
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         std.sys.Process.ignore_sigpipe()
@@ -171,7 +187,15 @@ pub fn main() -> u8 {
             std.sys.Stdio.eprintln("awesome-blood: --vitals is proc or fixture")
             return 2u8
         }
-        let .Some(source) = visitor_source(args.visitors) else {
+        let found: Result<siteconf.Config, str> = read_config("${args.root}/site.json")
+        let config = match move found {
+            .Ok(c) => c.clone(),
+            .Err(why) => {
+                std.sys.Stdio.eprintln("awesome-blood: ${args.root}/site.json: ${why}")
+                return 2u8
+            },
+        }
+        let .Some(source) = visitor_source(args.visitors, config.analytics.vapp) else {
             std.sys.Stdio.eprintln("awesome-blood: --visitors is vapp, fixture or none; vapp needs VAPP_ANALYTICS_KEY")
             return 2u8
         }
@@ -181,7 +205,7 @@ pub fn main() -> u8 {
             std.sys.Stdio.eprintln("awesome-blood: HOST must be an IPv4 address and PORT a number below 65536")
             return 2u8
         }
-        try { provide { std.tasks.PoolTasks } { run(args, listen, source)? } } catch {
+        try { provide { std.tasks.PoolTasks } { run(config, args, listen, source)? } } catch {
             std.sys.IoError { path, kind } => {
                 std.sys.Stdio.eprintln("awesome-blood: ${kind} ${path} (run site/scripts/build.sh first?)")
                 return 1u8

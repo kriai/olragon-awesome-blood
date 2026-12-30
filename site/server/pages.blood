@@ -1,9 +1,6 @@
 /// The three pages. Each is complete HTML without JavaScript; the islands only keep it current.
 namespace awesome_blood.server
 
-priv const GA_ID: str = "G-3WS9YQMSPQ"
-priv const FONTS_URL: str = "https://fonts.vappcdn.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Atkinson+Hyperlegible+Next:wght@400;700&family=Atkinson+Hyperlegible+Mono:wght@400;700&display=swap"
-
 priv fn script(src: str, extra: [(str, str)]) -> web.Tag {
     let tag = web.Tag.script(src, false)
     for i in 0..extra.len() {
@@ -13,23 +10,32 @@ priv fn script(src: str, extra: [(str, str)]) -> web.Tag {
     tag
 }
 
-priv fn head_tags(version: str, title: str, description: str, island: bool) -> Vec<web.Tag> {
+priv fn analytics_tags(ids: siteconf.Analytics, mut more: Vec<web.Tag>) {
+    if !ids.ga4.is_empty() {
+        let async_attr: Vec<(str, str)> = [("async", "")]
+        more.push(script("https://www.googletagmanager.com/gtag/js?id=${ids.ga4}", async_attr))
+        more.push(web.Tag {
+            kind: "script",
+            attrs: [],
+            body: "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${ids.ga4}');",
+        })
+    }
+    if !ids.vapp.is_empty() {
+        let va: Vec<(str, str)> = [("defer", ""), ("data-host", "https://analytics.vapp.vn"), ("data-site-id", ids.vapp.clone())]
+        more.push(script("https://analytics.vapp.vn/va.js", va))
+    }
+}
+
+priv fn head_tags(config: siteconf.Config, version: str, title: str, description: str, island: bool) -> Vec<web.Tag> {
     let more: Vec<web.Tag> = []
     more.push(web.Tag.link("preconnect", "https://fonts.vappcdn.com"))
-    more.push(web.Tag.link("stylesheet", FONTS_URL))
-    more.push(web.Tag.meta("color-scheme", "dark"))
-    more.push(web.Tag.meta("og:site_name", "Awesome Blood"))
+    more.push(web.Tag.link("stylesheet", siteconf.fonts_url(config)))
+    more.push(web.Tag { kind: "style", attrs: [], body: siteconf.theme_css(config) })
+    more.push(web.Tag.meta("color-scheme", siteconf.scheme(config)))
+    more.push(web.Tag.meta("og:site_name", config.name))
     more.push(web.Tag.meta("og:title", title))
     more.push(web.Tag.meta("og:description", description))
-    let async_attr: Vec<(str, str)> = [("async", "")]
-    more.push(script("https://www.googletagmanager.com/gtag/js?id=${GA_ID}", async_attr))
-    more.push(web.Tag {
-        kind: "script",
-        attrs: [],
-        body: "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_ID}');",
-    })
-    let va: Vec<(str, str)> = [("defer", ""), ("data-host", "https://analytics.vapp.vn"), ("data-site-id", "awesome-blood")]
-    more.push(script("https://analytics.vapp.vn/va.js", va))
+    analytics_tags(config.analytics, mut more)
     more.push(web.Tag { kind: "link", attrs: [("rel", "alternate"), ("type", "application/atom+xml"), ("title", "What changed"), ("href", "/feed.xml")] })
     if island {
         more.push(web.Tag.script(asset_url(version, "blood-boot.min.js")))
@@ -45,34 +51,47 @@ struct PageMeta {
     island: bool = true
 }
 
-priv fn document(version: str, meta: PageMeta, body: (mut web.View<web.Empty>) -> ()) -> str {
+priv fn document(version: str, meta: PageMeta, body: (mut web.View<web.Empty>) -> ()) -> str needs { Site } {
+    let config = Site.config()
     let styles = asset_url(version, "site.css")
     let icon = asset_url(version, "favicon.svg")
-    let canonical = if meta.noindex { "" } else { "${ORIGIN}${meta.path}" }
+    let canonical = if meta.noindex { "" } else { "${siteconf.origin(config)}${meta.path}" }
     let head = web.Head {
         title: meta.title,
         description: meta.description,
         canonical: "",
         icon,
-        theme_color: "#140b0c",
+        theme_color: config.palette.ground,
         styles,
         noindex: meta.noindex,
-        more: head_tags(version, meta.title, meta.description, meta.island),
+        more: head_tags(config, version, meta.title, meta.description, meta.island),
     }
     if !canonical.is_empty() { head.more.push(web.Tag.link("canonical", canonical)) }
     web.page(head, body)
 }
 
-priv fn footer(mut v: web.View<web.Empty>) {
+/// The sentence under the footer's links; none when nothing counts.
+priv fn counted_by(ids: siteconf.Analytics) -> str {
+    let by: Vec<str> = []
+    if !ids.vapp.is_empty() { by.push("vApp Analytics") }
+    if !ids.ga4.is_empty() { by.push("Google Analytics") }
+    if by.is_empty() { return "" }
+    "Page views are counted with ${std.text.join(by, " and ")}."
+}
+
+priv fn footer(config: siteconf.Config, mut v: web.View<web.Empty>) {
     v.footer { v =>
         v.p(class: "footer-links") { v =>
             v.link("/how") { v => v.text("How this site works") }
             v.link("/changes") { v => v.text("What changed") }
-            v.link(SOURCE_URL) { v => v.text("Source on GitHub") }
-            v.link(CONTRIBUTING_URL) { v => v.text("Add a project") }
+            v.link(siteconf.source_url(config)) { v => v.text("Source on GitHub") }
+            v.link(siteconf.contributing_url(config)) { v => v.text("Add a project") }
             v.link("https://creativecommons.org/publicdomain/zero/1.0/") { v => v.text("CC0") }
         }
-        v.p { v => v.text("Page views are counted with vApp Analytics and Google Analytics.") }
+        let counted = counted_by(config.analytics)
+        if !counted.is_empty() {
+            v.p { v => v.text(counted.clone()) }
+        }
     }
 }
 
@@ -82,14 +101,14 @@ priv fn strip(snap: model.Snapshot, wasm: str, mut v: web.View<web.Empty>) {
     }
 }
 
-priv fn home_body(snap: model.Snapshot, wasm: str, count: u64, list: str, mut v: web.View<web.Empty>) {
-    strip(snap, wasm, mut v)
+priv fn home_body(config: siteconf.Config, snap: model.Snapshot, wasm: str, count: u64, list: str, mut v: web.View<web.Empty>) {
+    if config.instrument == "vitals" { strip(snap, wasm, mut v) }
     v.main_el { v =>
-        v.h1(class: "wordmark") { v => v.text("Awesome Blood") }
-        v.p(class: "lead") { v => v.text("Projects written in Blood, or made for it. ${count} so far.") }
+        v.h1(class: "wordmark") { v => v.text(config.name) }
+        v.p(class: "lead") { v => v.text("${config.tagline} ${count} so far.") }
         v.html(web.Html.trusted(list))
     }
-    footer(mut v)
+    footer(config, mut v)
 }
 
 pub fn home_page(snap: model.Snapshot, f: Finding) -> str needs { Site, Listing, std.sys.Clock } {
@@ -97,51 +116,55 @@ pub fn home_page(snap: model.Snapshot, f: Finding) -> str needs { Site, Listing,
     let wasm = asset_url(version, "island.wasm")
     let count = Site.entry_count()
     let list = "${checked_note(f.signals.checked)}${Listing.html(f)}"
+    let config = Site.config()
     let meta = PageMeta {
-        title: "Awesome Blood: projects written in Blood",
-        description: "A list of ${count} projects written in Blood or made for it, with their sites and repositories.",
+        title: "${config.name}: ${config.wording.title}",
+        description: "A list of ${count} ${config.wording.projects}, with their sites and repositories.",
         path: "/",
+        island: config.instrument == "vitals",
     }
-    document(version, meta) { v => home_body(snap, wasm, count, list, mut v) }
+    document(version, meta) { v => home_body(config, snap, wasm, count, list, mut v) }
 }
 
-priv fn vitals_body(snap: model.Snapshot, wasm: str, mut v: web.View<web.Empty>) {
+priv fn vitals_body(config: siteconf.Config, snap: model.Snapshot, wasm: str, mut v: web.View<web.Empty>) {
     v.main_el(class: "vitals") { v =>
-        v.p(class: "back") { v => v.link("/") { v => v.text("Awesome Blood") } }
+        v.p(class: "back") { v => v.link("/") { v => v.text(config.name) } }
         v.h1 { v => v.text("VITALS") }
         v.p(class: "lead") { v => v.text("The machine serving this site, read every second.") }
         v.island(web.Part.with(ui.vitals_part(), snap.clone()), src: wasm)
     }
-    footer(mut v)
+    footer(config, mut v)
 }
 
 pub fn vitals_page(snap: model.Snapshot) -> str needs { Site } {
     let version = Site.version()
     let wasm = asset_url(version, "island.wasm")
+    let config = Site.config()
     let meta = PageMeta {
-        title: "Vitals: the machine serving Awesome Blood",
+        title: "Vitals: the machine serving ${config.name}",
         description: "CPU, memory, disk and network of the machine serving this site, read every second.",
         path: "/vitals",
     }
-    document(version, meta) { v => vitals_body(snap, wasm, mut v) }
+    document(version, meta) { v => vitals_body(config, snap, wasm, mut v) }
 }
 
-priv fn not_found_body(mut v: web.View<web.Empty>) {
+priv fn not_found_body(config: siteconf.Config, mut v: web.View<web.Empty>) {
     v.main_el { v =>
         v.h1 { v => v.text("Not here") }
         v.p(class: "lead") { v => v.text("There is no page at this address.") }
         v.p { v => v.link("/") { v => v.text("See the list") } }
     }
-    footer(mut v)
+    footer(config, mut v)
 }
 
 pub fn not_found_page() -> str needs { Site } {
+    let config = Site.config()
     let meta = PageMeta {
-        title: "Page not found: Awesome Blood",
+        title: "Page not found: ${config.name}",
         description: "There is no page at this address.",
         path: "",
         noindex: true,
         island: false,
     }
-    document(Site.version(), meta) { v => not_found_body(mut v) }
+    document(Site.version(), meta) { v => not_found_body(config, mut v) }
 }

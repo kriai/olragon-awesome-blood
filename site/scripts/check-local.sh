@@ -1,13 +1,37 @@
 #!/bin/sh
 # Starts the built server on fixtures and checks what it answers. Run scripts/build.sh first.
 #   scripts/check-local.sh [port]          start, check, stop
+#   scripts/check-local.sh second [port]   the same checks on the list in testdata/second/
 #   MEDIA_DIR=<folder> ...                 pictures to serve (default: .media-local, if the job ran)
 #   BASE=http://host:port scripts/check-local.sh   check a server that already runs
 set -eu
 cd "$(dirname "$0")/.."
-PORT="${1:-3352}"
 TMP=$(mktemp -d)
 PID=""
+ROOT=..
+PORT=3352
+if [ "${1:-}" = "second" ]; then
+  shift
+  PORT=3353
+  # A repository root of its own: the second list's two files beside the shared icons.
+  ROOT="$TMP/root"
+  mkdir -p "$ROOT/data"
+  cp testdata/second/site.json "$ROOT/site.json"
+  cp testdata/second/entries.json "$ROOT/data/entries.json"
+  cp -R ../assets "$ROOT/assets"
+  MEDIA_DIR="$TMP/media"
+  bun scripts/contrast.ts "$ROOT/site.json"
+fi
+PORT="${1:-$PORT}"
+# What the checks expect comes from the list's own site.json.
+field() { python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1]))
+for k in sys.argv[2].split("."): d=d.get(k, "") if isinstance(d, dict) else ""
+print(d)' "$ROOT/site.json" "$1"; }
+ORIGIN="https://$(field domain)"
+INSTRUMENT=$(field instrument)
+COUNTED=$(field analytics.vapp)
+PAGES="/ /how"
+[ "$INSTRUMENT" = none ] || PAGES="/ /vitals /how"
 cleanup() {
   [ -z "$PID" ] || kill "$PID" 2>/dev/null || true
   rm -rf "$TMP"
@@ -15,13 +39,13 @@ cleanup() {
 trap cleanup EXIT
 
 if [ -z "${BASE:-}" ]; then
-  bun scripts/changes.ts >/dev/null
+  [ "$ROOT" != .. ] || bun scripts/changes.ts >/dev/null
   BASE="http://127.0.0.1:$PORT"
   if curl -s -o /dev/null -m 1 "$BASE/healthz"; then
     echo "port $PORT is already in use" >&2
     exit 1
   fi
-  ./dist/server --root .. --host 127.0.0.1 --port "$PORT" --vitals fixture --visitors fixture --media-dir "${MEDIA_DIR:-$PWD/.media-local}" 2>"$TMP/server.log" &
+  ./dist/server --root "$ROOT" --assets "$PWD/dist" --host 127.0.0.1 --port "$PORT" --vitals fixture --visitors fixture --media-dir "${MEDIA_DIR:-$PWD/.media-local}" 2>"$TMP/server.log" &
   PID=$!
   i=0
   until curl -sf -o /dev/null "$BASE/healthz"; do
@@ -33,7 +57,7 @@ fi
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 
-for path in / /vitals /how; do
+for path in $PAGES; do
   out="$TMP/page.html"
   code=$(curl -s -o "$out" -w '%{http_code} %{content_type}' "$BASE$path")
   case "$code" in "200 text/html"*) echo "ok $path $code" ;; *) fail "$path answered $code" ;; esac
@@ -42,7 +66,7 @@ done
 curl -s -o "$TMP/home.html" "$BASE/"
 curl -s -o "$TMP/vitals.html" "$BASE/vitals"
 # Both pages link the list: / must hold every entry name of data/entries.json.
-python3 -I - "$TMP/home.html" ../data/entries.json <<'PY' || fail "entries missing from /"
+python3 -I - "$TMP/home.html" "$ROOT/data/entries.json" <<'PY' || fail "entries missing from /"
 import html, json, re, sys
 page = open(sys.argv[1], encoding="utf-8").read()
 entries = json.load(open(sys.argv[2], encoding="utf-8"))["entries"]
@@ -55,9 +79,15 @@ if missing or len(shown) != len(names):
 print(f"ok / lists all {len(names)} entry names")
 PY
 
-grep -q 'class="trace trace-large"' "$TMP/vitals.html" || fail "no trace on /vitals"
-grep -q '<h2>Visitors</h2>' "$TMP/vitals.html" || fail "no visitors section with the fixture"
-echo "ok /vitals has the trace and the fixture visitors"
+if [ "$INSTRUMENT" = none ]; then
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/vitals")" = "404" ] || fail "/vitals answers without an instrument"
+  ! grep -q 'href="/vitals"\|class="trace\|data-bw-island' "$TMP/home.html" || fail "/ still draws the instrument"
+  echo "ok / is a calm hero, no /vitals"
+else
+  grep -q 'class="trace trace-large"' "$TMP/vitals.html" || fail "no trace on /vitals"
+  grep -q '<h2>Visitors</h2>' "$TMP/vitals.html" || fail "no visitors section with the fixture"
+  echo "ok /vitals has the trace and the fixture visitors"
+fi
 
 grep -q 'role="search"' "$TMP/home.html" || fail "no search on /"
 curl -s "$BASE/?q=browser&sort=stars" >"$TMP/find.html"
@@ -84,10 +114,10 @@ n=$(grep -c '^event:' "$TMP/events.txt" || true)
 echo "ok /events sent $n events in 3 s"
 
 [ "$(curl -s "$BASE/healthz")" = "ok" ] || fail "/healthz"
-curl -s "$BASE/robots.txt" | grep -q 'Sitemap: https://awesome-blood.olragon.com/sitemap.xml' || fail "/robots.txt"
-curl -s "$BASE/sitemap.xml" | grep -q '<loc>https://awesome-blood.olragon.com/vitals</loc>' || fail "/sitemap.xml"
+curl -s "$BASE/robots.txt" | grep -q "Sitemap: $ORIGIN/sitemap.xml" || fail "/robots.txt"
+curl -s "$BASE/sitemap.xml" | grep -q "<loc>$ORIGIN/how</loc>" || fail "/sitemap.xml"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/nope")" = "404" ] || fail "404 page"
-for asset in $(grep -o '/assets/[^"]*' "$TMP/vitals.html" | sort -u); do
+for asset in $(grep -ho '/assets/[^"]*' "$TMP/home.html" "$TMP/how.html" | sort -u); do
   head=$(curl -s -D - -o /dev/null "$BASE$asset")
   echo "$head" | grep -q '^HTTP/1.1 200' || fail "$asset is not served"
   echo "$head" | grep -qi 'immutable' || fail "$asset is not immutable"
@@ -107,10 +137,17 @@ else
   echo "ok media: none in this folder, unsafe names refused"
 fi
 
-curl -s "$BASE/changes" | grep -q '>Added<' || fail "/changes has no history"
-curl -s "$BASE/feed.xml" | python3 -I -c 'import sys,xml.dom.minidom as m; d=m.parseString(sys.stdin.buffer.read()); n=len(d.getElementsByTagName("entry")); assert n; print("ok /feed.xml,", n, "day(s)")' || fail "/feed.xml"
-curl -s "$BASE/index.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); n=len(d["entries"]); assert n == len(json.load(open("../data/entries.json"))["entries"]) and "checked" in d; assert len({e["url"] for e in d["entries"]}) == n; print("ok /index.json,", n, "entries with distinct row ids")' || fail "/index.json"
-curl -s "$BASE/llms.txt" | grep -q 'https://awesome-blood.olragon.com/index.json' || fail "/llms.txt"
+[ "$ROOT" != .. ] || curl -s "$BASE/changes" | grep -q '>Added<' || fail "/changes has no history"
+curl -s "$BASE/feed.xml" | python3 -I -c 'import sys,xml.dom.minidom as m; d=m.parseString(sys.stdin.buffer.read()); n=len(d.getElementsByTagName("entry")); assert n or sys.argv[1] != ".."; print("ok /feed.xml,", n, "day(s)")' "$ROOT" || fail "/feed.xml"
+curl -s "$BASE/index.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); n=len(d["entries"]); assert n == len(json.load(open(sys.argv[1]))["entries"]) and "checked" in d; assert len({e["url"] for e in d["entries"]}) == n; print("ok /index.json,", n, "entries with distinct row ids")' "$ROOT/data/entries.json" || fail "/index.json"
+curl -s "$BASE/llms.txt" | grep -q "$ORIGIN/index.json" || fail "/llms.txt"
 grep -q 'type="application/atom+xml"' "$TMP/home.html" || fail "/ does not name the feed"
 curl -s "$BASE/sitemap.xml" | grep -q '/changes</loc>' || fail "/changes not in the sitemap"
 echo "ok /changes, /llms.txt, feed link"
+# Nothing of the first list shows on another one. /how may name Blood: it is what the server is written in.
+if [ "$ROOT" != .. ]; then
+  for path in / /changes /llms.txt /feed.xml /sitemap.xml /robots.txt /nope; do
+    ! curl -s "$BASE$path" | grep -qiE 'blood|olragon|G-3WS9YQMSPQ|vapp analytics' || { curl -s "$BASE$path" | grep -oiE '.{60}(blood|olragon|G-3WS9|vapp analytics).{60}' | head -5; fail "$path names the first list"; }
+  done
+  echo "ok nothing names the first list"
+fi

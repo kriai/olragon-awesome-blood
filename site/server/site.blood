@@ -1,11 +1,11 @@
 /// What is fixed once the server has started.
 namespace awesome_blood.server
 
-pub const ORIGIN: str = "https://awesome-blood.olragon.com"
-pub const SOURCE_URL: str = "https://github.com/olragon/awesome-blood"
-pub const CONTRIBUTING_URL: str = "https://github.com/olragon/awesome-blood/blob/main/contributing.md"
-
 pub struct Settings {
+    /// site.json: which list this is.
+    pub config: siteconf.Config
+    /// The favicon, drawn in the list's colours.
+    pub favicon: str
     /// Folder with the built files served under `/assets/{version}/`.
     pub assets_dir: str
     pub media_dir: str
@@ -15,6 +15,8 @@ pub struct Settings {
 }
 
 pub shareable service Site {
+    fn config() -> siteconf.Config
+    fn favicon() -> str
     fn assets_dir() -> str
     fn media_dir() -> str
     fn version() -> str
@@ -22,6 +24,8 @@ pub shareable service Site {
 }
 
 pub layer Site.Fixed(settings: Settings): Site {
+    fn config() -> siteconf.Config { settings.config.clone() }
+    fn favicon() -> str { settings.favicon.clone() }
     fn assets_dir() -> str { settings.assets_dir.clone() }
     fn media_dir() -> str { settings.media_dir.clone() }
     fn version() -> str { settings.version.clone() }
@@ -31,6 +35,11 @@ pub layer Site.Fixed(settings: Settings): Site {
 /// Every file served under `/assets/`. The build script writes them all into one folder.
 pub fn asset_names() -> Vec<str> {
     ["site.css", "favicon.svg", "island.wasm", "blood-boot.min.js", "blood-net.min.js", "blood-motion.min.js"]
+}
+
+/// The favicon file is drawn in two colours; they become the ground and the accent.
+pub fn themed_favicon(svg: str, config: siteconf.Config) -> str {
+    svg.replace("#140b0c", config.palette.ground).replace("#ef3b4f", config.palette.accent)
 }
 
 pub fn asset_url(version: str, name: str) -> str { "/assets/${version}/${name}" }

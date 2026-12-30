@@ -41,10 +41,12 @@ priv fn how_response() -> str needs { Site, Figures, Listing } {
     how_page(Figures.read(), media)
 }
 
-priv fn robots() -> str { "User-agent: *\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml\n" }
+priv fn robots(origin: str) -> str { "User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n" }
 
-priv fn sitemap() -> str {
-    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>${ORIGIN}/</loc></url><url><loc>${ORIGIN}/vitals</loc></url><url><loc>${ORIGIN}/how</loc></url><url><loc>${ORIGIN}/changes</loc></url></urlset>\n"
+priv fn sitemap(config: siteconf.Config) -> str {
+    let origin = siteconf.origin(config)
+    let vitals = if config.instrument == "vitals" { "<url><loc>${origin}/vitals</loc></url>" } else { "" }
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>${origin}/</loc></url>${vitals}<url><loc>${origin}/how</loc></url><url><loc>${origin}/changes</loc></url></urlset>\n"
 }
 
 priv fn not_found(req: http.Request) -> http.Response needs { Site } {
@@ -56,6 +58,7 @@ priv fn asset(req: http.Request) -> http.Response needs { Site, std.sys.Fs } {
     let version = req.param(0u64) ?? ""
     let name = req.param(1u64) ?? ""
     if version != Site.version() || !asset_names().contains(name.clone()) { return not_found(req) }
+    if name == "favicon.svg" { return plain(Site.favicon(), "image/svg+xml", "public, max-age=31536000, immutable") }
     web.http.serve_file_req(req, "${Site.assets_dir()}/${name}", false)
 }
 
@@ -113,10 +116,10 @@ pub layer Routes: http.Exchange needs {
         let id = meta.route_id
         if id == R_HOME {
             let signals = FeedData.read().signals.clone()
-            let f = finding(std.text.from_utf8_lossy(req.query()), move signals)
+            let f = finding(std.text.from_utf8_lossy(req.query()), move signals, siteconf.share_label(Site.config()))
             return .Reply(html(req, 200u16, home_page(History.snapshot(), f)))
         }
-        if id == R_VITALS { return .Reply(html(req, 200u16, vitals_page(current()))) }
+        if id == R_VITALS && Site.config().instrument == "vitals" { return .Reply(html(req, 200u16, vitals_page(current()))) }
         if id == R_HOW { return .Reply(html(req, 200u16, how_response())) }
         if id == R_EVENTS {
             let out = web.http.sse_subscribe(meta.conn_id, TOPIC, 15000u64)
@@ -129,15 +132,20 @@ pub layer Routes: http.Exchange needs {
             return .Reply(plain(std.json.encode(current()), "application/json; charset=utf-8", "no-store"))
         }
         if id == R_HEALTH { return .Reply(plain("ok", "text/plain; charset=utf-8", "no-store")) }
-        if id == R_ROBOTS { return .Reply(plain(robots(), "text/plain; charset=utf-8", "public, max-age=3600")) }
-        if id == R_SITEMAP { return .Reply(plain(sitemap(), "application/xml; charset=utf-8", "public, max-age=3600")) }
+        if id == R_ROBOTS { return .Reply(plain(robots(siteconf.origin(Site.config())), "text/plain; charset=utf-8", "public, max-age=3600")) }
+        if id == R_SITEMAP { return .Reply(plain(sitemap(Site.config()), "application/xml; charset=utf-8", "public, max-age=3600")) }
         if id == R_FAVICON { return .Reply(http.Response.no_content()) }
         if id == R_MEDIA { return .Reply(media_file(req)) }
         if id == R_ASSET { return .Reply(asset(req)) }
         if id == R_CHANGES { return .Reply(html(req, 200u16, changes_page())) }
-        if id == R_FEED { return .Reply(plain(feeds.atom(FeedData.read(), ORIGIN), "application/atom+xml; charset=utf-8", "public, max-age=3600")) }
-        if id == R_INDEX { return .Reply(plain(feeds.index_json(FeedData.read(), ORIGIN), "application/json; charset=utf-8", "public, max-age=3600")) }
-        if id == R_LLMS { return .Reply(plain(feeds.llms_txt(FeedData.read(), ORIGIN, README_URL), "text/plain; charset=utf-8", "public, max-age=3600")) }
+        let config = Site.config()
+        let origin = siteconf.origin(config)
+        if id == R_FEED { return .Reply(plain(feeds.atom(FeedData.read(), origin, config.name), "application/atom+xml; charset=utf-8", "public, max-age=3600")) }
+        if id == R_INDEX { return .Reply(plain(feeds.index_json(FeedData.read(), origin), "application/json; charset=utf-8", "public, max-age=3600")) }
+        if id == R_LLMS {
+            let about = feeds.About { name: config.name.clone(), projects: config.wording.projects_long.clone(), share: siteconf.share_label(config), readme: siteconf.readme_url(config) }
+            return .Reply(plain(feeds.llms_txt(FeedData.read(), origin, about), "text/plain; charset=utf-8", "public, max-age=3600"))
+        }
         .Reply(not_found(req))
     }
 }

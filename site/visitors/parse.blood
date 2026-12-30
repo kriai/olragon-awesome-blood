@@ -2,7 +2,6 @@
 /// and browsers are never read.
 namespace visitors
 
-pub const SITE: str = "awesome-blood"
 priv const TOP: u64 = 5u64
 
 @derive(std.Json)
@@ -44,11 +43,11 @@ priv fn text_is(value: std.json.Value, expected: str) -> bool {
 
 /// Page views of this site among the recent events. There is no session id, so these are views,
 /// not people.
-pub fn recent_views(reply: RecentReply) -> u64 {
+pub fn recent_views(reply: RecentReply, site: str) -> u64 {
     let n = 0u64
     for i in 0..reply.events.len() {
         if reply.events[i].len() < 3u64 { continue }
-        if text_is(reply.events[i][0u64], SITE) && text_is(reply.events[i][2u64], "p") { n += 1u64 }
+        if text_is(reply.events[i][0u64], site) && text_is(reply.events[i][2u64], "p") { n += 1u64 }
     }
     n
 }

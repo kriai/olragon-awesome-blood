@@ -1,0 +1,18 @@
+{
+  "name": "Awesome Blood",
+  "domain": "awesome-blood.olragon.com",
+  "tagline": "Projects written in Blood, or made for it.",
+  "source": "olragon/awesome-blood",
+  "wording": {
+    "title": "projects written in Blood",
+    "projects": "projects written in Blood or made for it",
+    "projects_long": "projects written in the Blood programming language, or made for it",
+    "readme": "A curated list of projects for and in [Blood](https://blood-lang.org), the language from [Anomaly](https://github.com/anomalyco)."
+  },
+  "palette": {"ground": "#140b0c", "text": "#f2e8e3", "accent": "#ef3b4f", "warm": "#d9b98a", "dim": "#a8928d", "rule": "#6b1a26"},
+  "fonts": {"display": "Big Shoulders Display", "body": "Atkinson Hyperlegible Next", "mono": "Atkinson Hyperlegible Mono"},
+  "instrument": "vitals",
+  "share": {"label": "Blood", "ext": [".blood"]},
+  "scan": {"query": "filename:package.blood", "what": "a Blood package file"},
+  "analytics": {"ga4": "G-3WS9YQMSPQ", "vapp": "awesome-blood"}
+}

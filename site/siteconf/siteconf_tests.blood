@@ -1,0 +1,32 @@
+namespace siteconf
+
+priv fn read(path: str) -> Config needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    parse(std.sys.Fs.read_text(path)?)?
+}
+
+test "both site.json files can be served" {
+    provide { std.sys.Host } {
+        let first = read("../site.json")?
+        assert problem(first) is .None
+        assert scheme(first) == "dark"
+        let second = read("testdata/second/site.json")?
+        assert problem(second) is .None
+        assert scheme(second) == "light"
+        assert second.share is .None
+        assert second.instrument == "none"
+    }
+}
+
+test "a bad file says why" {
+    let base = r##"{"name":"N","domain":"n.test","tagline":"t","source":"o/n","wording":{"title":"a","projects":"b","projects_long":"c"},"palette":{"ground":"#ffffff","text":"#000000","accent":"#000000","warm":"#000000","dim":"#000000","rule":"#000000"},"fonts":{"display":"A B","body":"C","mono":"D"},"analytics":{}}"##
+    let c = parse(base)?
+    assert problem(c) is .None
+    assert c.instrument == "vitals"
+    assert slug(c) == "n"
+    assert origin(c) == "https://n.test"
+    assert theme_css(c).contains("--scheme:light")
+    assert fonts_url(c).contains("family=A+B:wght@700;900")
+    assert problem(parse(base.replace("#ffffff", "white"))?) is .Some(_)
+    assert problem(parse(base.replace("A B", "A\\\"}"))?) is .Some(_)
+    assert problem(parse(base.replace("o/n", "n"))?) is .Some(_)
+}

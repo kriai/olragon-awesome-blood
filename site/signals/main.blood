@@ -55,8 +55,10 @@ pub fn main() -> u8 {
         }
         let token = std.sys.Env.var("GITHUB_TOKEN") ?? ""
         let pace_s = if token.is_empty() { PACE_SECONDS } else { 0i64 }
-        let options = Options { token: move token, pace_s }
         try {
+            let config = siteconf.parse(std.sys.Fs.read_text("${args.root}/site.json")?)?
+            let agent = "${siteconf.slug(config)}-signals"
+            let options = Options { token: move token, pace_s, agent, ext: siteconf.share_ext(config) }
             provide { std.sys.Dns.Live, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig.default()) } {
                 provide { http.Client.Redirects(http.RedirectConfig {}) } { run(args, options)? }
             }
@@ -66,7 +68,7 @@ pub fn main() -> u8 {
                 1u8
             },
             std.Malformed { .. } | std.json.Bad { .. } => {
-                std.sys.Stdio.eprintln("signals: data/entries.json does not match the expected shape")
+                std.sys.Stdio.eprintln("signals: site.json or data/entries.json does not match the expected shape")
                 1u8
             },
         }

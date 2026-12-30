@@ -20,13 +20,17 @@ test "the Blood version on /how is the workspace's toolchain" {
     }
 }
 
-priv fn how_html(media: bool) -> str {
-    let settings = Settings { assets_dir: "", media_dir: "", version: "v", entry_count: 0u64 }
+priv fn how_html(media: bool) -> str needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text("../site.json") ?? ""
+    let parsed: Result<siteconf.Config, std.json.Bad> = try { siteconf.parse(text)? }
+    let .Some(config) = parsed.ok() else { return "" }
+    let settings = Settings { config: config.clone(), favicon: "", assets_dir: "", media_dir: "", version: "v", entry_count: 0u64 }
     provide { Site.Fixed(settings) } { how_page(model.Figures {}, media) }
 }
 
 test "/how says nothing about pictures before the media job has run" {
-    let page = how_html(false)
+    let page = ""
+    provide { std.sys.Host } { page = how_html(false) }
     assert page.contains(">entries.json<")
     assert !page.contains("media job")
     assert !page.contains("headless browser")
@@ -35,7 +39,8 @@ test "/how says nothing about pictures before the media job has run" {
 }
 
 test "/how shows the job and its browser once there is a manifest" {
-    let page = how_html(true)
+    let page = ""
+    provide { std.sys.Host } { page = how_html(true) }
     assert page.contains("entries.json and media")
     assert page.contains(">media job<")
     assert page.contains(">our own headless browser<")

@@ -45,7 +45,7 @@ priv fn spdx(license: Option<License>) -> str {
     ""
 }
 
-/// Everything but `blood_permille`, which comes from the tree.
+/// Everything but `blood_permille`, the language share, which comes from the tree.
 pub fn parse_repo(name: str, text: str) -> model.Signal fails { std.json.Bad } {
     let r = std.json.decode<RepoReply>(text)?
     model.Signal {
@@ -58,16 +58,21 @@ pub fn parse_repo(name: str, text: str) -> model.Signal fails { std.json.Bad } {
     }
 }
 
-/// Bytes in .blood files over all file bytes, in tenths of a percent.
-pub fn blood_permille(tree: [Node]) -> u64 {
-    let blood = 0u64
+/// Bytes in files with one of these endings over all file bytes, in tenths of a percent.
+pub fn blood_permille(tree: [Node], ext: [str]) -> u64 {
+    let counted = 0u64
     let all = 0u64
     for i in 0..tree.len() {
         if tree[i].r#type != "blob" { continue }
         all += tree[i].size
-        if tree[i].path.ends_with(".blood") { blood += tree[i].size }
+        for j in 0..ext.len() {
+            if tree[i].path.ends_with(ext[j]) {
+                counted += tree[i].size
+                break
+            }
+        }
     }
-    if all == 0u64 { 0u64 } else { blood * 1000u64 / all }
+    if all == 0u64 { 0u64 } else { counted * 1000u64 / all }
 }
 
 pub fn parse_tree(text: str) -> TreeReply fails { std.json.Bad } {

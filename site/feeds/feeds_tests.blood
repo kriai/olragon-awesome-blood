@@ -47,24 +47,24 @@ test "dates are written out" {
 }
 
 test "the changes page groups by day and names what is archived" {
-    let page = changes_html(sample())
+    let page = changes_html(sample(), "L")
     assert page.contains("30 December 2026")
     assert page.contains("href=\"/#bo-mono-apps-grep\"")
     assert page.contains("https://github.com/cy/&lt;old&gt;")
     assert page.contains("Archived on GitHub")
-    let none = changes_html(Source { catalog: sample().catalog })
+    let none = changes_html(Source { catalog: sample().catalog }, "L")
     assert !none.contains("Archived on GitHub")
     assert !none.contains("Added")
 }
 
 test "the feed has one entry per day, with absolute, escaped addresses" {
-    let feed = atom(sample(), O)
+    let feed = atom(sample(), O, "L")
     assert feed.split("<entry>").len() == 3u64
     assert feed.contains("<title>1 added, 1 removed on 30 December 2026</title>")
     assert feed.contains("<updated>2026-12-30T00:00:00Z</updated>")
     assert feed.contains("https://list.test/#bo-mono-apps-grep")
     assert !feed.contains("<old>")
-    assert atom(Source { catalog: sample().catalog }, O).contains("<updated>1970-01-01T00:00:00Z</updated>")
+    assert atom(Source { catalog: sample().catalog }, O, "L").contains("<updated>1970-01-01T00:00:00Z</updated>")
 }
 
 test "index.json joins the signal by repository" {
@@ -82,8 +82,8 @@ test "index.json joins the signal by repository" {
 }
 
 test "llms.txt counts the sections that have entries" {
-    let text = llms_txt(sample(), O, "https://readme.test")
-    assert text.contains("A list of 2 projects")
+    let text = llms_txt(sample(), O, About { name: "L", projects: "projects", share: "", readme: "https://readme.test" })
+    assert text.contains("A list of 2 projects, with")
     assert text.contains("- [Web](https://list.test/#web): 2")
     assert !text.contains("[Empty]")
     assert text.contains("https://list.test/index.json")

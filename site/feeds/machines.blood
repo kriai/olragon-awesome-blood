@@ -58,10 +58,19 @@ pub fn index_json(src: Source, origin: str) -> str {
     })
 }
 
-pub fn llms_txt(src: Source, origin: str, readme: str) -> str {
+/// What /llms.txt says about the list.
+pub struct About {
+    pub name: str
+    pub projects: str
+    /// Empty when rows carry no share.
+    pub share: str
+    pub readme: str
+}
+
+pub fn llms_txt(src: Source, origin: str, about: About) -> str {
     let out = ""
-    out.push("# Awesome Blood\n\n")
-    out.push("> A list of ${src.catalog.entries.len()} projects written in the Blood programming language, or made for it, with their sites and repositories.\n\n")
+    out.push("# ${about.name}\n\n")
+    out.push("> A list of ${src.catalog.entries.len()} ${about.projects}, with their sites and repositories.\n\n")
     out.push("## Sections\n\n")
     for i in 0..src.catalog.sections.len() {
         let s = src.catalog.sections[i]
@@ -69,8 +78,9 @@ pub fn llms_txt(src: Source, origin: str, readme: str) -> str {
         if n > 0u64 { out.push("- [${s.title}](${origin}/#${s.id}): ${n}\n") }
     }
     out.push("\n## Data\n\n")
-    out.push("- [index.json](${origin}/index.json): every entry, with stars, last push, license and Blood share where read\n")
-    out.push("- [README](${readme}): the list as Markdown\n")
+    let read = if about.share.is_empty() { "stars, last push and license" } else { "stars, last push, license and ${about.share} share" }
+    out.push("- [index.json](${origin}/index.json): every entry, with ${read} where read\n")
+    out.push("- [README](${about.readme}): the list as Markdown\n")
     out.push("- [feed.xml](${origin}/feed.xml): what joined and left, as an Atom feed\n")
     out
 }

@@ -134,7 +134,7 @@ priv fn rail_marks(c: catalog.Catalog) -> str {
     let out = "@supports not selector(a:target-current) {"
     for i in 0..c.sections.len() {
         let id = c.sections[i].id.clone()
-        out.push("body:has(#${id}:target) .rail a[href='#${id}'] { color: var(--plasma); border-left-color: var(--arterial); } ")
+        out.push("body:has(#${id}:target) .rail a[href='#${id}'] { color: var(--fg); border-left-color: var(--accent); } ")
     }
     out.push("}")
     out
@@ -142,7 +142,7 @@ priv fn rail_marks(c: catalog.Catalog) -> str {
 
 priv fn row_note(e: catalog.Entry, section: str, f: Finding) -> ui.Note {
     let part_of = if e.path.is_empty() { "" } else { e.repo.clone() }
-    ui.note(ui.signal_of(f.signals, e.repo), section, part_of, f.today)
+    ui.note(ui.signal_of(f.signals, e.repo), section, part_of, f.today, f.share)
 }
 
 priv fn results(c: catalog.Catalog, items: [ui.Item], picked: [u64], icons: Icons, m: manifest.Manifest, f: Finding, mut v: web.View<web.Empty>) {

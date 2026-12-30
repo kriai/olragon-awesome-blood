@@ -51,15 +51,16 @@ priv fn month_name(month: u64) -> str {
     names[month - 1u64].clone()
 }
 
-priv fn blood_share(permille: u64) -> str {
-    if permille < 10u64 { return "under 1% Blood" }
-    "${(permille + 5u64) / 10u64}% Blood"
+priv fn share_text(permille: u64, label: str) -> str {
+    if permille < 10u64 { return "under 1% ${label}" }
+    "${(permille + 5u64) / 10u64}% ${label}"
 }
 
 /// `section` leads the line when the list is flat and the heading is gone; empty otherwise.
 /// `part_of` is the repository of a path entry, empty for a repository of its own: stars, licence
-/// and Blood share describe the whole repository, so a path entry does not claim them.
-pub fn note(signal: Option<model.Signal>, section: str, part_of: str, today: i64) -> Note {
+/// and the language share describe the whole repository, so a path entry does not claim them. An
+/// empty `share` label leaves the share out.
+pub fn note(signal: Option<model.Signal>, section: str, part_of: str, today: i64, share: str) -> Note {
     // A repository the signals job has not read has no line, not even its section.
     let .Some(s) = signal else { return Note {} }
     let parts: Vec<str> = []
@@ -83,7 +84,7 @@ pub fn note(signal: Option<model.Signal>, section: str, part_of: str, today: i64
     }
     if own && !s.license.is_empty() { parts.push(s.license.clone()) }
     // A share of 0 cannot be told from a tree that was not read, so it is left out.
-    if own && s.blood_permille > 0u64 { parts.push(blood_share(s.blood_permille)) }
+    if own && !share.is_empty() && s.blood_permille > 0u64 { parts.push(share_text(s.blood_permille, share)) }
     Note { line: std.text.join(parts, ", "), quiet }
 }
 

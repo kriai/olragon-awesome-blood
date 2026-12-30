@@ -6,6 +6,7 @@ type Section = { id: string; title: string; intro: string };
 type Entry = { section: string; repo: string; path?: string; name?: string; site?: string; desc: string };
 const root = new URL("..", import.meta.url).pathname;
 const data: { sections: Section[]; entries: Entry[] } = await Bun.file(root + "data/entries.json").json();
+const site: { name: string; domain: string; wording: { readme: string } } = await Bun.file(root + "site.json").json();
 
 const icon = (href: string, img: string, alt: string) =>
   `<a href="${href}"><img src="assets/${img}" width="16" height="16" alt="${alt}"></a>`;
@@ -24,11 +25,11 @@ function render(): string {
     if (!data.sections.some((s) => s.id === e.section)) throw new Error(`${e.repo}: unknown section ${e.section}`);
   const used = data.sections.filter((s) => data.entries.some((e) => e.section === s.id));
   const out = [
-    "# Awesome Blood",
+    `# ${site.name}`,
     "",
-    "[Site](https://awesome-blood.olragon.com)",
+    `[Site](https://${site.domain})`,
     "",
-    "> A curated list of projects for and in [Blood](https://blood-lang.org), the language from [Anomaly](https://github.com/anomalyco).",
+    `> ${site.wording.readme}`,
     "",
     `Each entry links its name to the website (or the repo), then <img src="assets/globe.svg" width="12" height="12" alt="Website"> the website and <img src="assets/github.svg" width="12" height="12" alt="GitHub"> the repo.`,
     "",

@@ -50,6 +50,9 @@ priv fn read_repo(
         },
     }
 
+    // Without a share to measure, the tree is not read.
+    if options.ext.is_empty() { return .Got { signal: move signal, tags: move tags } }
+
     let tree_tag = if have { known.tree.clone() } else { "" }
     match get(options, mut tally, "/repos/${repo}/git/trees/HEAD?recursive=1", tree_tag) {
         .Stop { status } => { miss(repo, status)
@@ -63,7 +66,7 @@ priv fn read_repo(
         .Fresh { body, etag } => {
             let parsed: Result<TreeReply, std.json.Bad> = try { parse_tree(body)? }
             if parsed is .Ok(reply) {
-                signal.blood_permille = blood_permille(reply.tree.view_of())
+                signal.blood_permille = blood_permille(reply.tree.view_of(), options.ext.view_of())
                 if reply.truncated { tally.truncated += 1u64 }
                 tags.tree = etag.clone()
             } else {

@@ -16,7 +16,7 @@ const repo = new URL("../..", import.meta.url).pathname;
 const dryRun = process.argv.includes("--dry-run");
 
 const id = (await $`git -C ${repo} rev-parse --short HEAD`.text()).trim();
-const dirty = (await $`git -C ${repo} status --porcelain -- site data assets`.text()).trim();
+const dirty = (await $`git -C ${repo} status --porcelain -- site data assets site.json`.text()).trim();
 if (dirty) console.log(`not in release ${id} (uncommitted):\n${dirty}`);
 
 // Everything below is built from a fresh export of that commit, never from the working tree.
@@ -48,6 +48,7 @@ exec ./awesome-blood-media --data data/entries.json --out ${BASE}/data/media "$@
 `);
 for (const f of ["awesome-blood", "awesome-blood-media"]) await Bun.write(`${out}/${f}`, Bun.file(`${clean}dist/linux/${f}`));
 for (const f of ["server", "media", "awesome-blood", "awesome-blood-media"]) chmodSync(`${out}/${f}`, 0o755);
+await Bun.write(`${out}/site.json`, Bun.file(`${src}/site.json`));
 await Bun.write(`${out}/data/entries.json`, Bun.file(`${src}/data/entries.json`));
 // The signals job's output is not committed: ship the last one read on this machine.
 const signals = Bun.file(`${site}data/signals.json`);

@@ -45,9 +45,9 @@ priv fn day_block(src: Source, d: Day, mut v: web.View<web.Empty>) {
     }
 }
 
-pub fn changes_html(src: Source) -> str {
+pub fn changes_html(src: Source, name: str) -> str {
     web.render_html { v =>
-        v.p(class: "back") { v => v.link("/") { v => v.text("Awesome Blood") } }
+        v.p(class: "back") { v => v.link("/") { v => v.text(name) } }
         v.h1 { v => v.text("Changes") }
         v.p(class: "lead") { v =>
             v.text("What joined and left the list, newest first. ")

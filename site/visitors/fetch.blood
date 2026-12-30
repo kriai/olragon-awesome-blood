@@ -9,6 +9,8 @@ pub struct Api {
     pub base: str
     /// Read-only key. Never logged.
     pub key: str
+    /// The list's site id at vApp Analytics.
+    pub site: str
 }
 
 priv fn get(api: Api, path: str) -> str needs { http.Client } fails { http.ClientError, http.InvalidHeader } {
@@ -22,9 +24,9 @@ priv fn get(api: Api, path: str) -> str needs { http.Client } fails { http.Clien
 
 /// One reading of both endpoints.
 pub fn fetch(api: Api) -> model.Visits needs { http.Client } fails { http.ClientError, http.InvalidHeader, std.json.Bad } {
-    let site = parse_site(get(api, "/fleet/api/site/${SITE}?range=30d")?)?
+    let site = parse_site(get(api, "/fleet/api/site/${api.site}?range=30d")?)?
     let recent = parse_recent(get(api, "/fleet/api/recent?minutes=5")?)?
-    summarize(site, recent_views(recent))
+    summarize(site, recent_views(recent, api.site))
 }
 
 /// Fetches and keeps the result. Answers why not when it failed, without the key or the URL.

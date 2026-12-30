@@ -1,0 +1,8 @@
+/// site.json: everything that says which list this is. Nothing else in the code names one.
+Package {
+    name: "siteconf"
+    src: "."
+    caps: []
+    test_caps: [.Fs]
+    deps: []
+}

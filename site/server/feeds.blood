@@ -2,8 +2,6 @@
 /// request, because the daily jobs rewrite them while the server runs.
 namespace awesome_blood.server
 
-pub const README_URL: str = "https://github.com/olragon/awesome-blood#readme"
-
 pub shareable service FeedData {
     fn read() -> feeds.Source
 }
@@ -50,20 +48,21 @@ priv fn checked_note(checked: str) -> str needs { std.sys.Clock } {
     ""
 }
 
-priv fn changes_body(body: str, mut v: web.View<web.Empty>) {
+priv fn changes_body(config: siteconf.Config, body: str, mut v: web.View<web.Empty>) {
     v.main_el(class: "changes") { v => v.html(web.Html.trusted(body)) }
-    footer(mut v)
+    footer(config, mut v)
 }
 
 pub fn changes_page() -> str needs { Site, FeedData } {
-    let body = feeds.changes_html(FeedData.read())
+    let config = Site.config()
+    let body = feeds.changes_html(FeedData.read(), config.name)
     let meta = PageMeta {
-        title: "What changed: Awesome Blood",
-        description: "Projects added to and removed from the Awesome Blood list, newest first.",
+        title: "What changed: ${config.name}",
+        description: "Projects added to and removed from the ${config.name} list, newest first.",
         path: "/changes",
         island: false,
     }
-    document(Site.version(), meta) { v => changes_body(body, mut v) }
+    document(Site.version(), meta) { v => changes_body(config, body, mut v) }
 }
 
 priv fn anchor_link(e: catalog.Entry, mut v: web.View<web.Empty>) {

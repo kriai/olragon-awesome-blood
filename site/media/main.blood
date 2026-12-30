@@ -77,10 +77,31 @@ priv fn today() -> str needs { std.sys.Clock } {
     "${std.time.civil_from_days(day)}"
 }
 
-priv fn run_with(args: Args, list: catalog.Catalog, endpoint: str) -> u8 needs {
+/// site.json sits beside the list's data folder: two levels up from entries.json.
+priv fn site_path(data: str) -> str {
+    let parts = data.split("/")
+    let out = ""
+    if parts.len() > 2u64 {
+        for i in 0..parts.len() - 2u64 { out.push("${parts[i]}/") }
+    }
+    "${out}site.json"
+}
+
+priv fn agent_of(path: str) -> Option<str> needs { std.sys.Fs } {
+    try {
+        let config = siteconf.parse(std.sys.Fs.read_text(path)?)?
+        .Some("${siteconf.slug(config)}-media/1 (+${siteconf.origin(config)}/how)")
+    } catch {
+        std.sys.IoError { .. } => .None,
+        std.Malformed { .. } => .None,
+        std.json.Bad { .. } => .None,
+    }
+}
+
+priv fn run_with(args: Args, list: catalog.Catalog, agent: str, endpoint: str) -> u8 needs {
     std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.sys.Fs, std.sys.Stdio, http.HostLookup
 } {
-    let run = Run { store: Store { root: args.out.clone() }, today: today() }
+    let run = Run { store: Store { root: args.out.clone() }, manners: Manners { agent: agent.clone() }, today: today() }
     let web = http.ClientFetchConfig.default()
     provide { http.ClientFetch(web) } {
         provide { http.Client.Redirects(http.RedirectConfig {}) } {
@@ -112,6 +133,10 @@ pub fn main() -> u8 {
             std.sys.Stdio.eprintln("awesome-blood-media: cannot read ${args.data}")
             return 1u8
         }
+        let .Some(agent) = agent_of(site_path(args.data)) else {
+            std.sys.Stdio.eprintln("awesome-blood-media: cannot read ${site_path(args.data)}")
+            return 1u8
+        }
         provide { std.sys.Dns.Live, http.DnsLookup } {
             let endpoint = ""
             if args.shooter == "cdp" {
@@ -124,7 +149,7 @@ pub fn main() -> u8 {
                     std.sys.Stdio.eprintln("awesome-blood-media: no browser at ${args.cdp}; no screenshots this run")
                 }
             }
-            run_with(args, list, endpoint)
+            run_with(args, list, agent, endpoint)
         }
     }
 }

@@ -22,6 +22,9 @@ if [ -z "${BLOOD_WASM_LD:-}" ] && ! command -v wasm-ld >/dev/null 2>&1; then
   done
 fi
 
+# A list whose text cannot be read on its ground is not built.
+bun scripts/contrast.ts "${SITE_JSON:-../site.json}"
+
 mkdir -p dist
 blood build wasm.bw_call -o dist/island.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full
 cp .vendor/blood-web/js/blood-boot.min.js .vendor/blood-web/js/blood-net.min.js .vendor/blood-web/js/blood-motion.min.js dist/

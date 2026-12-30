@@ -28,13 +28,13 @@ test "the recorded 30-day reply parses into totals" {
 
 test "the recorded recent reply counts one page view" {
     provide { std.sys.Host } {
-        assert recent_views(parse_recent(sample_file("recent-5m"))?) == 1u64
+        assert recent_views(parse_recent(sample_file("recent-5m"))?, "awesome-blood") == 1u64
     }
 }
 
 test "only this site's page views count" {
     let reply = parse_recent(r#"{"now":1,"events":[["awesome-blood",1,"p","/","Direct","x"],["awesome-blood",2,"e","/","Direct","x"],["other",3,"p","/","Direct","x"],["awesome-blood",4,"p","/vitals","Direct",null]]}"#)?
-    assert recent_views(reply) == 2u64
+    assert recent_views(reply, "awesome-blood") == 2u64
 }
 
 test "seven and thirty days are the sums of the last buckets; top five only" {
@@ -59,7 +59,7 @@ priv fn stub_replies() needs { http.ClientStubCtrl, std.sys.Fs } {
 }
 
 test "a failed fetch keeps the last good numbers; none before the first success" {
-    let api = Api { base: "https://analytics.example", key: "test" }
+    let api = Api { base: "https://analytics.example", key: "test", site: "awesome-blood" }
     let empty: std.sync.Mutex<Option<model.Visits>> = std.sync.Mutex.new(.None)
     provide { std.sys.Host, Visitors.Cached(move empty) } {
         provide { http.Client.Stub(.empty()) } {
