@@ -99,6 +99,8 @@ pub struct Config {
     pub share: Option<Share> = .None
     pub scan: Option<Scan> = .None
     pub how: Option<How> = .None
+    /// The body editor at /body/editor and the text body at /body.
+    pub body: bool = false
     pub analytics: Analytics
 }
 

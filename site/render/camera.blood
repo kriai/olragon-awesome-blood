@@ -1,0 +1,149 @@
+/// The one projection every back end shares. The camera orbits the middle of the model, so showing
+/// or hiding a layer does not move it.
+namespace render
+
+/// Half the vertical field of view is 20 degrees; this is 1 / tan of it.
+priv const FOCAL: f32 = 2.7474774
+priv const MIN_DIST: f32 = 1.2
+priv const MAX_PITCH: f32 = 1.5
+/// Light from the upper left, in front: right, up, forward.
+priv const LIGHT: [f32; 3] = [-0.41, 0.57, -0.71]
+priv const AMBIENT: f32 = 0.28
+
+pub struct Camera {
+    pub right: [f32; 3]
+    pub up: [f32; 3]
+    pub forward: [f32; 3]
+    pub eye: [f32; 3]
+    pub radius: f32
+    /// Focal length in output units across.
+    pub focal: f32
+    pub w: f32
+    pub h: f32
+    /// Height of an output unit over its width: 1 for pixels, 2 for character cells.
+    pub tall: f32
+}
+
+/// A point on the output and its distance along the view.
+@derive(Copy)
+pub struct Spot {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+}
+
+pub fn dot(a: [f32; 3], b: [f32; 3]) -> f32 { a[0u64] * b[0u64] + a[1u64] * b[1u64] + a[2u64] * b[2u64] }
+
+pub fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] { [a[0u64] - b[0u64], a[1u64] - b[1u64], a[2u64] - b[2u64]] }
+
+pub fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        a[1u64] * b[2u64] - a[2u64] * b[1u64],
+        a[2u64] * b[0u64] - a[0u64] * b[2u64],
+        a[0u64] * b[1u64] - a[1u64] * b[0u64],
+    ]
+}
+
+pub fn unit(a: [f32; 3]) -> [f32; 3] {
+    let l = std.f32.sqrt(dot(a, a))
+    if l <= 0.0 { return [0.0, 0.0, 0.0] }
+    [a[0u64] / l, a[1u64] / l, a[2u64] / l]
+}
+
+@derive(Copy)
+priv struct Bounds {
+    lo: [f32; 3]
+    hi: [f32; 3]
+    any: bool
+}
+
+priv fn grow(mut b: Bounds, p: [f32; 3]) {
+    for k in 0..3u64 {
+        if !b.any || p[k] < b.lo[k] { b.lo[k] = p[k] }
+        if !b.any || p[k] > b.hi[k] { b.hi[k] = p[k] }
+    }
+    b.any = true
+}
+
+/// The camera for `view`, framed on the meshes (on the flow's nodes when there are none).
+pub fn Camera.of(model: scene.Model, flow: scene.Flow, view: scene.View, tall: f32) -> Camera {
+    let b = Bounds { lo: [0.0, 0.0, 0.0], hi: [0.0, 0.0, 0.0], any: false }
+    for m in model.meshes {
+        grow(mut b, m.bbox_min)
+        grow(mut b, m.bbox_max)
+    }
+    if !b.any {
+        for n in flow.nodes { grow(mut b, n.p) }
+    }
+    let size = sub(b.hi, b.lo)
+    let radius = std.f32.max(1.0, std.f32.sqrt(dot(size, size)) * 0.5)
+    let middle: [f32; 3] = [(b.lo[0u64] + b.hi[0u64]) * 0.5, (b.lo[1u64] + b.hi[1u64]) * 0.5, (b.lo[2u64] + b.hi[2u64]) * 0.5]
+    if view.focus { middle = [view.fx, view.fy, view.fz] }
+    let pitch = std.f32.clamp(view.pitch, -MAX_PITCH, MAX_PITCH)
+    let sy = std.f32.sin(view.yaw)
+    let cy = std.f32.cos(view.yaw)
+    let sp = std.f32.sin(pitch)
+    let cp = std.f32.cos(pitch)
+    let right: [f32; 3] = [cy, -sy, 0.0]
+    let forward: [f32; 3] = [sy * cp, cy * cp, -sp]
+    let away = std.f32.max(view.dist, MIN_DIST) * radius
+    let w = std.f32.max(1.0, view.w.to_f32())
+    let h = std.f32.max(1.0, view.h.to_f32())
+    Camera {
+        right,
+        up: cross(right, forward),
+        forward,
+        eye: [middle[0u64] - forward[0u64] * away, middle[1u64] - forward[1u64] * away, middle[2u64] - forward[2u64] * away],
+        radius,
+        focal: std.f32.min(w, h * tall) * 0.5 * FOCAL,
+        w,
+        h,
+        tall,
+    }
+}
+
+pub fn Camera.project(c: Camera, p: [f32; 3]) -> Spot {
+    let d = sub(p, c.eye)
+    let z = dot(d, c.forward)
+    let k = c.focal / std.f32.max(z, c.radius * 0.02)
+    Spot { x: c.w * 0.5 + dot(d, c.right) * k, y: c.h * 0.5 - dot(d, c.up) * k / c.tall, z }
+}
+
+/// Anything closer than this is not drawn.
+pub fn Camera.near(c: Camera) -> f32 { c.radius * 0.05 }
+
+/// The light's direction in model space; it moves with the camera.
+pub fn Camera.light(c: Camera) -> [f32; 3] {
+    unit([
+        LIGHT[0u64] * c.right[0u64] + LIGHT[1u64] * c.up[0u64] + LIGHT[2u64] * c.forward[0u64],
+        LIGHT[0u64] * c.right[1u64] + LIGHT[1u64] * c.up[1u64] + LIGHT[2u64] * c.forward[1u64],
+        LIGHT[0u64] * c.right[2u64] + LIGHT[1u64] * c.up[2u64] + LIGHT[2u64] * c.forward[2u64],
+    ])
+}
+
+/// Flat Lambert: how bright a face with unit normal `n` is, 0..1.
+pub fn lambert(light: [f32; 3], n: [f32; 3]) -> f32 {
+    AMBIENT + (1.0 - AMBIENT) * std.f32.max(0.0, dot(light, n))
+}
+
+/// The same projection as a column-major clip matrix, for the GPU.
+pub fn Camera.matrix(c: Camera) -> Vec<f32> {
+    let near = c.near()
+    let far = std.f32.max(near * 2.0, dot(sub([0.0, 0.0, 0.0], c.eye), c.forward) + c.radius * 8.0)
+    let kx = 2.0 * c.focal / c.w
+    let ky = 2.0 * c.focal / (c.h * c.tall)
+    let za = (far + near) / (far - near)
+    let zb = -2.0 * far * near / (far - near)
+    let m: Vec<f32> = []
+    for k in 0..3u64 {
+        m.push(kx * c.right[k])
+        m.push(ky * c.up[k])
+        m.push(za * c.forward[k])
+        m.push(c.forward[k])
+    }
+    m.push(-kx * dot(c.right, c.eye))
+    m.push(-ky * dot(c.up, c.eye))
+    m.push(-za * dot(c.forward, c.eye) + zb)
+    m.push(-dot(c.forward, c.eye))
+    m
+}

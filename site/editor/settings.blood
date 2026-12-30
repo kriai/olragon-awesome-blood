@@ -1,0 +1,230 @@
+/// What the editor is set to, how it reads from the page's query, and the view it makes. The server
+/// and the island share it, so the frame without a script is the frame the island starts from.
+namespace editor
+
+/// The size the body is drawn at, in CSS pixels. The page scales it to fit.
+pub const WIDTH: u32 = 720u32
+pub const HEIGHT: u32 = 860u32
+/// The size of the text frame in the editor, in characters.
+pub const COLS: u32 = 92u32
+pub const ROWS: u32 = 56u32
+pub const SEED: u64 = 11u64
+
+pub const MIN_ZOOM: f32 = 1.2
+pub const MAX_ZOOM: f32 = 4.0
+pub const MIN_BPM: f32 = 30.0
+pub const MAX_BPM: f32 = 180.0
+pub const MAX_CELLS: u32 = 600u32
+
+@derive(Copy, Eq, Show, web.Wire)
+pub enum Backend { Svg, Canvas, Gl, Ascii }
+
+pub fn Backend.id(b: Backend) -> str {
+    match b {
+        .Svg => "svg",
+        .Canvas => "canvas",
+        .Gl => "webgl",
+        .Ascii => "ascii",
+    }
+}
+
+pub fn Backend.title(b: Backend) -> str {
+    match b {
+        .Svg => "SVG",
+        .Canvas => "Canvas",
+        .Gl => "WebGL, see-through",
+        .Ascii => "Text characters",
+    }
+}
+
+pub fn Backend.parse(s: str) -> Option<Backend> {
+    match s {
+        "svg" => .Some(.Svg),
+        "canvas" => .Some(.Canvas),
+        "webgl" => .Some(.Gl),
+        "ascii" => .Some(.Ascii),
+        _ => .None,
+    }
+}
+
+/// One group of parts as the controls show it. `rgb` is 0xRRGGBB.
+@derive(Eq, Show, web.Wire)
+pub struct Part {
+    pub name: str
+    pub rgb: u32
+    pub on: bool
+}
+
+/// Angles are in degrees; `zoom` is the camera's distance in model radii (`View.dist`).
+@derive(Copy, Eq, Show, web.Wire)
+pub struct Settings {
+    pub backend: Backend
+    pub yaw: f32
+    pub pitch: f32
+    pub zoom: f32
+    pub bpm: f32
+    pub cells: u32
+    /// Turns about the heart; off turns about the middle of the body.
+    pub heart: bool
+    pub rotate: bool
+    pub playing: bool
+    pub show_flow: bool
+    pub show_cells: bool
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings {
+            backend: .Gl, yaw: 0.0, pitch: 0.0, zoom: 1.3, bpm: 70.0, cells: 260u32,
+            heart: true, rotate: false, playing: true, show_flow: false, show_cells: true,
+        }
+    }
+}
+
+priv fn query_number(f: web.Form, name: str, fallback: f32, lo: f32, hi: f32) -> f32 {
+    let .Some(text) = f.get(name) else { return fallback }
+    let v = std.num.parse_f64(text) catch {
+        std.Malformed { .. } => return fallback,
+    }
+    let x = v.to_f32()
+    // Not a number compares false with everything.
+    if !(x >= lo || x <= hi) { return fallback }
+    std.f32.clamp(x, lo, hi)
+}
+
+/// A checkbox is in a submitted form only when ticked, so `set` says the form was sent.
+priv fn flag(f: web.Form, name: str, fallback: bool) -> bool {
+    if f.get(name) is .Some(v) { return v != "0" }
+    if f.get("set") is .Some(_) { return false }
+    fallback
+}
+
+pub fn parse_colour(text: str) -> Option<u32> {
+    if text.len() != 7u64 || !text.starts_with("#") { return .None }
+    let out: u32 = 0u32
+    for i in 1..7u64 {
+        let c = text.byte(i)
+        let d: u32 = if c >= 48u8 && c <= 57u8 {
+            (c - 48u8).to_u32()
+        } else if c >= 97u8 && c <= 102u8 {
+            (c - 87u8).to_u32()
+        } else if c >= 65u8 && c <= 70u8 {
+            (c - 55u8).to_u32()
+        } else {
+            return .None
+        }
+        out = out * 16u32 + d
+    }
+    .Some(out)
+}
+
+pub fn colour_text(rgb: u32) -> str {
+    let b = std.bytes.Bytes.new()
+    render.push_hex_rgb(mut b, rgb)
+    std.text.from_utf8_lossy(b.view_of())
+}
+
+/// The settings of a query such as `view=svg&yaw=30&cells=100`; what is absent or unreadable keeps
+/// its usual value.
+pub fn settings_of(query: str) -> Settings {
+    let f = web.Form.from_urlencoded(query)
+    let d: Settings = Default.default<Settings>()
+    Settings {
+        backend: Backend.parse(f.get("view") ?? "") ?? d.backend,
+        yaw: query_number(f, "yaw", d.yaw, -180.0, 180.0),
+        pitch: query_number(f, "pitch", d.pitch, -85.0, 85.0),
+        zoom: query_number(f, "zoom", d.zoom, MIN_ZOOM, MAX_ZOOM),
+        bpm: query_number(f, "bpm", d.bpm, MIN_BPM, MAX_BPM),
+        cells: query_number(f, "cells", d.cells.to_f32(), 0.0, MAX_CELLS.to_f32()).to_u32(),
+        heart: (f.get("look") ?? "heart") != "body",
+        rotate: flag(f, "rotate", d.rotate),
+        playing: flag(f, "beat", d.playing),
+        show_flow: flag(f, "vessels", d.show_flow),
+        show_cells: flag(f, "dots", d.show_cells),
+    }
+}
+
+/// The groups of a model in its own colours, all shown.
+pub fn parts_of(model: scene.Model) -> Vec<Part> {
+    let out: Vec<Part> = []
+    for l in model.layers {
+        for m in model.meshes {
+            if m.layer != l.id { continue }
+            out.push(Part { name: l.name.clone(), rgb: m.rgb, on: l.on })
+            break
+        }
+    }
+    out
+}
+
+/// `parts` as the query asks: `part` names the shown ones once the form was sent, and
+/// `colour-<name>` recolours one.
+pub fn parts_from(query: str, move parts: Vec<Part>) -> Vec<Part> {
+    let f = web.Form.from_urlencoded(query)
+    let sent = f.get("set") is .Some(_)
+    let shown = f.all("part")
+    for i in 0..parts.len() {
+        if sent || !shown.is_empty() { parts[i].on = shown.contains(parts[i].name.clone()) }
+        if parse_colour(f.get("colour-${parts[i].name}") ?? "") is .Some(rgb) { parts[i].rgb = rgb }
+    }
+    parts
+}
+
+/// Gives the model the chosen colours and returns the layer bits of the shown groups.
+pub fn apply_parts(mut model: scene.Model, parts: [Part]) -> u32 {
+    let bits: u32 = 0u32
+    for l in model.layers {
+        for i in 0..parts.len() {
+            if parts[i].name != l.name { continue }
+            if parts[i].on && l.id < 32u8 { bits = bits | (1u32 << l.id.to_u32()) }
+            for m in 0..model.meshes.len() {
+                if model.meshes[m].layer == l.id { model.meshes[m].rgb = parts[i].rgb }
+            }
+        }
+    }
+    bits
+}
+
+priv const DEGREE: f32 = 0.017453293
+
+/// The view of `model` for these settings. `bits` is from `apply_parts`, `phase` where the heart
+/// is in its cycle.
+pub fn view_of(model: scene.Model, s: Settings, bits: u32, phase: f32, w: u32, h: u32) -> scene.View {
+    let v = scene.View.front(w, h)
+    v.yaw = s.yaw * DEGREE
+    v.pitch = s.pitch * DEGREE
+    v.dist = s.zoom
+    v.layers_on = bits
+    v.show_flow = s.show_flow
+    v.show_cells = s.show_cells
+    v.beat = if s.playing { scene.beat_scale(phase) } else { 1.0 }
+    if s.heart && model.layer_middle("heart") is .Some(mid) {
+        v.focus = true
+        v.fx = mid[0u64]
+        v.fy = mid[1u64]
+        v.fz = mid[2u64]
+    }
+    v
+}
+
+pub const LABEL: str = "A human body seen as a model: skeleton, brain, lungs, heart and the blood vessels"
+
+/// The frame the server draws into the page, which needs no script.
+pub fn poster(move model: scene.Model, flow: scene.Flow, s: Settings, parts: [Part]) -> render.Svg {
+    let bits = apply_parts(mut model, parts)
+    let blood = scene.Blood.seed(flow, s.bpm, s.cells, SEED)
+    render.svg(model, flow, blood, view_of(model, s, bits, blood.phase, WIDTH, HEIGHT), LABEL)
+}
+
+/// The text frame for a terminal: the whole body, front on.
+pub fn terminal(model: scene.Model, flow: scene.Flow, colour: bool) -> str {
+    let s: Settings = Default.default<Settings>()
+    s.heart = false
+    s.zoom = MIN_ZOOM
+    s.cells = 140u32
+    // Characters are too coarse for the vessel meshes alone.
+    s.show_flow = true
+    let blood = scene.Blood.seed(flow, s.bpm, s.cells, SEED)
+    let bits = model.layer_bits()
+    render.ascii(model, flow, blood, view_of(model, s, bits, 0.5, 44u32, 58u32), colour).text
+}

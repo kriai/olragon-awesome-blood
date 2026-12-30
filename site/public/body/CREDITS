@@ -1,0 +1,8 @@
+Anatomy: BodyParts3D, (c) The Database Center for Life Science, CC BY-SA 2.1 Japan
+https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html
+https://creativecommons.org/licenses/by-sa/2.1/jp/
+
+The files in this folder (body-fine.bmesh, body-coarse.bmesh, flow.json) are made from
+BodyParts3D 3.0 (the STL copy at github.com/Kevin-Mattheus-Moerman/BodyParts3D): parts picked,
+welded, simplified and quantized; flow.json is measured from them. They are shared under the
+same licence, CC BY-SA 2.1 Japan.

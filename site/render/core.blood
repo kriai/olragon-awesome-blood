@@ -1,0 +1,227 @@
+/// What the CPU back ends draw: the visible faces projected, culled, shaded and ordered back to
+/// front, the vessels as segments and the cells as dots.
+namespace render
+
+/// How a layer shows in the X-ray that every back end draws: its turn to be painted (later covers
+/// earlier) and its opacity.
+@derive(Copy)
+pub struct Xray {
+    pub turn: u64
+    pub alpha: f32
+}
+
+/// The last layer painted.
+pub const HEART_TURN: u64 = 6u64
+
+/// By layer name; a layer the body does not have is painted between the lungs and the brain.
+pub fn xray_of(model: scene.Model, layer: u8) -> Xray {
+    let name: str = ""
+    for l in model.layers {
+        if l.id == layer { name = l.name.clone() }
+    }
+    match name {
+        "skeleton" | "bone" => Xray { turn: 0u64, alpha: 0.18 },
+        "lungs" => Xray { turn: 1u64, alpha: 0.28 },
+        "brain" => Xray { turn: 3u64, alpha: 0.55 },
+        "veins" => Xray { turn: 4u64, alpha: 0.75 },
+        "arteries" => Xray { turn: 5u64, alpha: 0.85 },
+        "heart" => Xray { turn: HEART_TURN, alpha: 0.9 },
+        _ => Xray { turn: 2u64, alpha: 0.55 },
+    }
+}
+
+/// One front face on the output.
+@derive(Copy)
+pub struct Face {
+    pub a: Spot
+    pub b: Spot
+    pub c: Spot
+    pub light: f32
+    pub rgb: u32
+    /// The layer's turn and opacity (`Xray`); the opacity rises toward the outline.
+    pub turn: u64
+    pub alpha: f32
+}
+
+@derive(Copy)
+pub struct Vessel {
+    pub a: Spot
+    pub b: Spot
+    /// Width in output units.
+    pub width: f32
+    pub rgb: u32
+}
+
+@derive(Copy)
+pub struct Dot {
+    pub at: Spot
+    pub r: f32
+    pub o2: f32
+}
+
+/// What a drawing did: faces drawn, faces turned away or off the near plane, faces dropped by the cap.
+@derive(Copy, Eq, Show)
+pub struct Stats {
+    pub drawn: u64
+    pub culled: u64
+    pub dropped: u64
+}
+
+pub struct Picture {
+    pub faces: Vec<Face>
+    pub vessels: Vec<Vessel>
+    pub dots: Vec<Dot>
+    pub stats: Stats
+}
+
+priv fn depth_of(f: Face) -> f32 { (f.a.z + f.b.z + f.c.z) / 3.0 }
+
+priv fn area_of(f: Face) -> f32 {
+    std.f32.abs((f.b.x - f.a.x) * (f.c.y - f.a.y) - (f.b.y - f.a.y) * (f.c.x - f.a.x)) * 0.5
+}
+
+/// The front faces of the shown meshes, in mesh order.
+priv fn front_faces(model: scene.Model, view: scene.View, cam: Camera, mut culled: u64) -> Vec<Face> {
+    let faces: Vec<Face> = []
+    let light = cam.light()
+    let near = cam.near()
+    for m in model.meshes {
+        if !view.shows(m.layer) { continue }
+        let points: Vec<[f32; 3]> = Vec.with_capacity<[f32; 3]>(m.vertex_count())
+        let spots: Vec<Spot> = Vec.with_capacity<Spot>(m.vertex_count())
+        let k = model.scale_of(view, m.layer)
+        let mid: [f32; 3] = [
+            (m.bbox_min[0u64] + m.bbox_max[0u64]) * 0.5,
+            (m.bbox_min[1u64] + m.bbox_max[1u64]) * 0.5,
+            (m.bbox_min[2u64] + m.bbox_max[2u64]) * 0.5,
+        ]
+        for i in 0..m.vertex_count() {
+            let p = m.point(i)
+            if k != 1.0 {
+                for a in 0..3u64 { p[a] = mid[a] + (p[a] - mid[a]) * k }
+            }
+            spots.push(cam.project(p))
+            points.push(p)
+        }
+        let xray = xray_of(model, m.layer)
+        for t in 0..m.triangle_count() {
+            let i = m.idx[t * 3u64].to_u64()
+            let j = m.idx[t * 3u64 + 1u64].to_u64()
+            let k = m.idx[t * 3u64 + 2u64].to_u64()
+            let p = points[i]
+            let n = cross(sub(points[j], p), sub(points[k], p))
+            if dot(n, sub(cam.eye, p)) <= 0.0 || spots[i].z < near || spots[j].z < near || spots[k].z < near {
+                culled += 1u64
+                continue
+            }
+            let un = unit(n)
+            let rim = 1.0 - std.f32.abs(dot(un, unit(sub(cam.eye, p))))
+            faces.push(Face {
+                a: spots[i], b: spots[j], c: spots[k], light: lambert(light, un), rgb: m.rgb,
+                turn: xray.turn, alpha: xray.alpha + (1.0 - xray.alpha) * 0.35 * rim * rim,
+            })
+        }
+    }
+    faces
+}
+
+/// The painting order: by layer turn, then far before near. The turn, the depth quantized to 32
+/// bits and the index make one integer, so one sort does it and equal depths keep their order.
+priv fn back_to_front(faces: [Face]) -> Vec<u64> {
+    let far: f32 = 1.0
+    for f in faces { far = std.f32.max(far, depth_of(f)) }
+    let keys: Vec<u64> = Vec.with_capacity<u64>(faces.len())
+    for i in 0..faces.len() {
+        let near_first = (std.f32.clamp(depth_of(faces[i]) / far, 0.0, 1.0) * 4000000000.0).to_u64()
+        keys.push((faces[i].turn << 56u32) | ((4000000000u64 - near_first) << 24u32) | i)
+    }
+    keys.sort()
+    keys
+}
+
+/// Which faces are among the `cap` largest: exactly `cap` of them, however many share a size.
+priv fn largest(faces: [Face], cap: u64) -> Vec<bool> {
+    let keys: Vec<u64> = Vec.with_capacity<u64>(faces.len())
+    for i in 0..faces.len() {
+        let size = (std.f32.min(area_of(faces[i]), 4000000.0) * 1000.0).to_u64()
+        keys.push((size << 32u32) | i)
+    }
+    keys.sort()
+    let keep: Vec<bool> = Vec.filled<bool>(faces.len(), false)
+    for k in (keys.len() - cap)..keys.len() { keep[keys[k] & 4294967295u64] = true }
+    keep
+}
+
+priv fn painted(move faces: Vec<Face>, cap: u64, mut dropped: u64) -> Vec<Face> {
+    let capped = cap > 0u64 && faces.len() > cap
+    let keep: Vec<bool> = if capped { largest(faces, cap) } else { [] }
+    let out: Vec<Face> = Vec.with_capacity<Face>(if capped { cap } else { faces.len() })
+    for key in back_to_front(faces) {
+        let at = key & 16777215u64
+        if !capped || keep[at] { out.push(faces[at]) }
+    }
+    dropped = faces.len() - out.len()
+    out
+}
+
+pub fn vessels(flow: scene.Flow, view: scene.View, cam: Camera) -> Vec<Vessel> {
+    let out: Vec<Vessel> = []
+    if !view.show_flow { return out }
+    let near = cam.near()
+    for e in flow.edges {
+        let .Some(i) = flow.node_index(e.a) else { continue }
+        let .Some(j) = flow.node_index(e.b) else { continue }
+        let a = cam.project(flow.nodes[i].p)
+        let b = cam.project(flow.nodes[j].p)
+        if a.z < near || b.z < near { continue }
+        let width = std.f32.max(1.0, e.r_mm * 2.0 * cam.focal / ((a.z + b.z) * 0.5))
+        out.push(Vessel { a, b, width, rgb: vessel_rgb(flow, e) })
+    }
+    out
+}
+
+/// Where each cell is in model space, with its vessel's radius.
+pub fn cell_points(flow: scene.Flow, blood: scene.Blood) -> Vec<([f32; 3], f32, f32)> {
+    let ends: Vec<([f32; 3], [f32; 3], f32, bool)> = Vec.with_capacity<([f32; 3], [f32; 3], f32, bool)>(flow.edges.len())
+    for e in flow.edges {
+        match (flow.node_index(e.a), flow.node_index(e.b)) {
+            (.Some(i), .Some(j)) => ends.push((flow.nodes[i].p, flow.nodes[j].p, e.r_mm, true)),
+            _ => ends.push(([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 0.0, false)),
+        }
+    }
+    let out: Vec<([f32; 3], f32, f32)> = []
+    for c in blood.particles {
+        if c.edge.to_u64() >= ends.len() { continue }
+        let (a, b, r, ok) = ends[c.edge.to_u64()]
+        if !ok { continue }
+        let p: [f32; 3] = [
+            std.f32.lerp(a[0u64], b[0u64], c.t),
+            std.f32.lerp(a[1u64], b[1u64], c.t),
+            std.f32.lerp(a[2u64], b[2u64], c.t),
+        ]
+        out.push((p, r, c.o2))
+    }
+    out
+}
+
+pub fn dots(flow: scene.Flow, blood: scene.Blood, view: scene.View, cam: Camera) -> Vec<Dot> {
+    let out: Vec<Dot> = []
+    if !view.show_cells { return out }
+    for (p, r, o2) in cell_points(flow, blood) {
+        let at = cam.project(p)
+        if at.z < cam.near() { continue }
+        out.push(Dot { at, r: std.f32.clamp(r * 0.55 * cam.focal / at.z, 1.2, 6.0), o2 })
+    }
+    out
+}
+
+/// Everything `view` shows. `max_faces` 0 is no cap; above a cap the smallest faces are left out.
+/// `tall` is the output unit's height over its width.
+pub fn picture(model: scene.Model, flow: scene.Flow, blood: scene.Blood, view: scene.View, tall: f32, max_faces: u64) -> Picture {
+    let cam = Camera.of(model, flow, view, tall)
+    let culled: u64 = 0u64
+    let dropped: u64 = 0u64
+    let faces = painted(front_faces(model, view, cam, mut culled), max_faces, mut dropped)
+    let stats = Stats { drawn: faces.len(), culled, dropped }
+    Picture { faces, vessels: vessels(flow, view, cam), dots: dots(flow, blood, view, cam), stats }
+}

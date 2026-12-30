@@ -1,0 +1,52 @@
+/// Splitting a triangle budget between parts by their surface area.
+namespace awesome_blood.body
+
+pub fn Surface.area(s: Surface) -> f64 {
+    let total: f64 = 0.0
+    for t in 0..s.triangle_count() {
+        let a = s.points[s.tris[t * 3u64].to_u64()]
+        let b = s.points[s.tris[t * 3u64 + 1u64].to_u64()]
+        let c = s.points[s.tris[t * 3u64 + 2u64].to_u64()]
+        let ux = (b[0u64] - a[0u64]).to_f64()
+        let uy = (b[1u64] - a[1u64]).to_f64()
+        let uz = (b[2u64] - a[2u64]).to_f64()
+        let vx = (c[0u64] - a[0u64]).to_f64()
+        let vy = (c[1u64] - a[1u64]).to_f64()
+        let vz = (c[2u64] - a[2u64]).to_f64()
+        let x = uy * vz - uz * vy
+        let y = uz * vx - ux * vz
+        let z = ux * vy - uy * vx
+        total += std.f64.sqrt(x * x + y * y + z * z) / 2.0
+    }
+    total
+}
+
+/// A budget for each part out of `total`, in proportion to `areas`, but never under `floor` and never
+/// over what the part already has (`counts`).
+pub fn share(areas: [f64], counts: [u64], total: u64, floor: u64) -> Vec<u64> {
+    let out: Vec<u64> = Vec.filled<u64>(areas.len(), 0u64)
+    let settled: Vec<bool> = Vec.filled<bool>(areas.len(), false)
+    let left = total
+    // Each pass settles the parts whose share falls outside their bounds, and shares out the rest.
+    for _pass in 0..=areas.len() {
+        let open: f64 = 0.0
+        for i in 0..areas.len() {
+            if !settled[i] { open += areas[i] }
+        }
+        let budget = left
+        let changed = false
+        for i in 0..areas.len() {
+            if settled[i] { continue }
+            let want = if open > 0.0 { (budget.to_f64() * areas[i] / open).to_u64() } else { 0u64 }
+            let least = std.num.min(floor, counts[i])
+            out[i] = std.num.clamp(want, least, counts[i])
+            if out[i] != want {
+                settled[i] = true
+                changed = true
+                left = if left > out[i] { left - out[i] } else { 0u64 }
+            }
+        }
+        if !changed { break }
+    }
+    out
+}

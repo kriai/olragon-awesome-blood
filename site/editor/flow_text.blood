@@ -1,0 +1,73 @@
+/// Reads the circulation graph a visitor typed, and says on which line it is wrong and why.
+namespace editor
+
+/// The 1-based line of byte `at`.
+priv fn line_of(text: str, at: u64) -> u64 {
+    let line = 1u64
+    let end = std.num.min(at, text.len())
+    for i in 0..end {
+        if text.byte(i) == 10u8 { line += 1u64 }
+    }
+    line
+}
+
+/// The line of the `n`th (from 0) `"key"` in the text: the `n`th vessel's "a" or point's "id".
+priv fn line_of_key(text: str, key: str, n: u64) -> u64 {
+    let parts = text.split("\"${key}\"")
+    let at = 0u64
+    let seen = 0u64
+    for i in 1..parts.len() {
+        at += parts[i - 1u64].len() + key.len() + 2u64
+        // A point may be named "a": only a key has a colon after it.
+        if !parts[i].trim().starts_with(":") { continue }
+        if seen == n { return line_of(text, at) }
+        seen += 1u64
+    }
+    1u64
+}
+
+priv fn wrong(line: u64, why: str) -> str { "Line ${line}: ${why}" }
+
+priv fn check(text: str, f: scene.Flow) -> Option<str> {
+    if f.nodes.is_empty() { return .Some(wrong(1u64, "\"nodes\" is empty. The graph needs at least two points.")) }
+    if f.edges.is_empty() { return .Some(wrong(1u64, "\"edges\" is empty. The graph needs at least one vessel.")) }
+    for i in 0..f.nodes.len() {
+        for k in 0..i {
+            if f.nodes[k].id == f.nodes[i].id {
+                return .Some(wrong(line_of_key(text, "id", i), "two points have the id ${f.nodes[i].id}."))
+            }
+        }
+    }
+    for i in 0..f.edges.len() {
+        let e = f.edges[i]
+        let line = line_of_key(text, "a", i)
+        if f.node_index(e.a) is .None { return .Some(wrong(line, "no point has the id ${e.a}.")) }
+        if f.node_index(e.b) is .None { return .Some(wrong(line, "no point has the id ${e.b}.")) }
+        if !(e.r_mm > 0.0) { return .Some(wrong(line, "\"r_mm\", the radius, must be above 0.")) }
+    }
+    .None
+}
+
+/// The graph with one point or vessel a line, so that a line number finds it.
+pub fn flow_lines(f: scene.Flow) -> str {
+    let nodes: Vec<str> = []
+    for i in 0..f.nodes.len() { nodes.push(std.json.encode(f.nodes[i])) }
+    let edges: Vec<str> = []
+    for i in 0..f.edges.len() { edges.push(std.json.encode(f.edges[i])) }
+    "{\"nodes\": [\n${std.text.join(nodes, ",\n")}\n],\n\"edges\": [\n${std.text.join(edges, ",\n")}\n]}"
+}
+
+pub fn read_flow(text: str) -> Result<scene.Flow, str> {
+    let got: Result<scene.Flow, std.json.Bad> = try { std.json.decode<scene.Flow>(text)? }
+    match move got {
+        .Ok(flow) => {
+            if check(text, flow) is .Some(why) { return .Err(why) }
+            .Ok(move flow)
+        },
+        .Err(bad) => {
+            let found = if bad.found is .End { "the text ends early" } else { "found something else" }
+            let field = if bad.field is .Some(name) { " in \"${name}\"" } else { "" }
+            .Err(wrong(line_of(text, bad.at), "expected ${bad.expected}${field}, but ${found}."))
+        },
+    }
+}

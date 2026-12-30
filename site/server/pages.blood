@@ -49,6 +49,8 @@ struct PageMeta {
     path: str
     noindex: bool = false
     island: bool = true
+    /// Module scripts of this page only.
+    scripts: Vec<str> = []
 }
 
 priv fn document(version: str, meta: PageMeta, body: (mut web.View<web.Empty>) -> ()) -> str needs { Site } {
@@ -67,6 +69,7 @@ priv fn document(version: str, meta: PageMeta, body: (mut web.View<web.Empty>) -
         more: head_tags(config, version, meta.title, meta.description, meta.island),
     }
     if !canonical.is_empty() { head.more.push(web.Tag.link("canonical", canonical)) }
+    for i in 0..meta.scripts.len() { head.more.push(web.Tag.script(meta.scripts[i].clone())) }
     web.page(head, body)
 }
 

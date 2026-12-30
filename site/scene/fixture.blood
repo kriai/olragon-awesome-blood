@@ -1,0 +1,124 @@
+/// A small stand-in for the anatomy: a cube, a tube and a heart of two chambers with one lung and one
+/// bed. The renderer's tests draw it, and the editor can show it before the real model exists.
+namespace scene
+
+priv fn face_normal(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> [f32; 3] {
+    let ux = b[0u64] - a[0u64]
+    let uy = b[1u64] - a[1u64]
+    let uz = b[2u64] - a[2u64]
+    let vx = c[0u64] - a[0u64]
+    let vy = c[1u64] - a[1u64]
+    let vz = c[2u64] - a[2u64]
+    [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
+}
+
+/// A mesh from points and triangles: the bbox is measured, the positions quantized and each vertex
+/// normal summed from its faces.
+pub fn Mesh.from_points(name: str, layer: u8, rgb: u32, points: [[f32; 3]], tris: [u32]) -> Mesh {
+    let lo: [f32; 3] = [0.0, 0.0, 0.0]
+    let hi: [f32; 3] = [0.0, 0.0, 0.0]
+    for i in 0..points.len() {
+        for k in 0..3u64 {
+            if i == 0u64 || points[i][k] < lo[k] { lo[k] = points[i][k] }
+            if i == 0u64 || points[i][k] > hi[k] { hi[k] = points[i][k] }
+        }
+    }
+    let sums: Vec<[f32; 3]> = Vec.filled<[f32; 3]>(points.len(), [0.0, 0.0, 0.0])
+    for t in 0..(tris.len() / 3u64) {
+        let n = face_normal(points[tris[t * 3u64].to_u64()], points[tris[t * 3u64 + 1u64].to_u64()], points[tris[t * 3u64 + 2u64].to_u64()])
+        for c in 0..3u64 {
+            let at = tris[t * 3u64 + c].to_u64()
+            for k in 0..3u64 { sums[at][k] += n[k] }
+        }
+    }
+    let mesh = Mesh { name: name.clone(), layer, rgb, bbox_min: lo, bbox_max: hi, pos: [], nrm: [], idx: [] }
+    for i in 0..points.len() {
+        for k in 0..3u64 { mesh.pos.push(quantize(points[i][k], lo[k], hi[k])) }
+        let (a, b) = oct_encode(sums[i])
+        mesh.nrm.push(a)
+        mesh.nrm.push(b)
+    }
+    for v in tris { mesh.idx.push(v) }
+    mesh
+}
+
+/// An axis-aligned box. Its faces do not share vertices, so each keeps a flat normal.
+pub fn box_mesh(name: str, layer: u8, rgb: u32, lo: [f32; 3], hi: [f32; 3]) -> Mesh {
+    let points: Vec<[f32; 3]> = []
+    let tris: Vec<u32> = []
+    for axis in 0..3u64 {
+        for side in 0..2u64 {
+            let u = (axis + 1u64) % 3u64
+            let v = (axis + 2u64) % 3u64
+            let base = points.len().to_u32()
+            for corner in 0..4u64 {
+                let p: [f32; 3] = [0.0, 0.0, 0.0]
+                p[axis] = if side == 1u64 { hi[axis] } else { lo[axis] }
+                p[u] = if corner == 1u64 || corner == 2u64 { hi[u] } else { lo[u] }
+                p[v] = if corner >= 2u64 { hi[v] } else { lo[v] }
+                points.push(p)
+            }
+            // u x v points along +axis, so the high side is counter-clockwise as it stands.
+            let order: [u32; 6] = if side == 1u64 { [0u32, 1u32, 2u32, 0u32, 2u32, 3u32] } else { [0u32, 2u32, 1u32, 0u32, 3u32, 2u32] }
+            for k in 0..6u64 { tris.push(base + order[k]) }
+        }
+    }
+    Mesh.from_points(name, layer, rgb, points, tris)
+}
+
+/// An open tube standing on `base`: `sides` around and `rings` bands up, `2 * sides * rings` triangles.
+pub fn tube_mesh(name: str, layer: u8, rgb: u32, base: [f32; 3], radius: f32, height: f32, sides: u32, rings: u32) -> Mesh {
+    let points: Vec<[f32; 3]> = []
+    let tris: Vec<u32> = []
+    for r in 0..=rings {
+        for s in 0..sides {
+            let a = s.to_f32() / sides.to_f32() * std.f32.TAU
+            points.push([
+                base[0u64] + radius * std.f32.cos(a),
+                base[1u64] + radius * std.f32.sin(a),
+                base[2u64] + height * r.to_f32() / rings.to_f32(),
+            ])
+        }
+    }
+    for r in 0..rings {
+        for s in 0..sides {
+            let a = r * sides + s
+            let b = r * sides + (s + 1u32) % sides
+            let c = a + sides
+            let d = b + sides
+            tris.push(a)
+            tris.push(b)
+            tris.push(d)
+            tris.push(a)
+            tris.push(d)
+            tris.push(c)
+        }
+    }
+    Mesh.from_points(name, layer, rgb, points, tris)
+}
+
+/// A cube on layer 0 and a tube on layer 1.
+pub fn fixture_model() -> Model {
+    let meshes: Vec<Mesh> = []
+    meshes.push(box_mesh("cube", 0u8, 0xd9b98au32, [-60.0, -40.0, -200.0], [60.0, 40.0, -80.0]))
+    meshes.push(tube_mesh("tube", 1u8, 0xc9707au32, [0.0, 0.0, -60.0], 50.0, 260.0, 24u32, 8u32))
+    let layers: Vec<Layer> = []
+    layers.push(Layer { id: 0u8, name: "bone", on: true })
+    layers.push(Layer { id: 1u8, name: "organ", on: true })
+    Model { meshes: move meshes, layers: move layers }
+}
+
+/// Two chambers: body bed, vein, right chamber, lung, left chamber, artery, body bed.
+pub fn fixture_flow() -> Flow {
+    let nodes: Vec<Node> = []
+    nodes.push(Node { id: 1u32, name: "right", p: [-30.0, -50.0, 60.0], kind: .Chamber })
+    nodes.push(Node { id: 2u32, name: "lung", p: [0.0, -50.0, 200.0], kind: .Lung })
+    nodes.push(Node { id: 3u32, name: "left", p: [30.0, -50.0, 60.0], kind: .Chamber })
+    nodes.push(Node { id: 4u32, name: "body", p: [0.0, -50.0, -180.0], kind: .Bed })
+    let edges: Vec<Edge> = []
+    edges.push(Edge { a: 1u32, b: 2u32, kind: .Pulmonary, r_mm: 10.0 })
+    edges.push(Edge { a: 2u32, b: 3u32, kind: .Pulmonary, r_mm: 10.0 })
+    edges.push(Edge { a: 3u32, b: 4u32, kind: .Artery, r_mm: 12.0 })
+    edges.push(Edge { a: 4u32, b: 1u32, kind: .Vein, r_mm: 12.0 })
+    Flow { nodes: move nodes, edges: move edges }
+}

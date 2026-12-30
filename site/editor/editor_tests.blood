@@ -1,0 +1,85 @@
+namespace editor
+
+priv fn given() -> str { std.json.encode(scene.fixture_flow()) }
+
+test "an empty query gives the usual settings and a query changes them" {
+    let d: Settings = Default.default<Settings>()
+    assert settings_of("") == d
+    let s = settings_of("view=ascii&yaw=30&pitch=-200&zoom=2.5&bpm=120&cells=50&look=body")
+    assert s.backend == .Ascii && s.yaw == 30.0 && s.pitch == -85.0 && s.zoom == 2.5
+    assert s.bpm == 120.0 && s.cells == 50u32 && !s.heart && s.playing
+    assert settings_of("view=nope&zoom=abc&cells=99999").cells == MAX_CELLS
+    assert settings_of("view=nope&zoom=abc").zoom == d.zoom
+}
+
+test "a sent form means an unticked box is off" {
+    let s = settings_of("set=1&beat=1")
+    assert s.playing && !s.show_flow && !s.show_cells && !s.rotate
+}
+
+test "parts take their ticks and colours from the query" {
+    let given = parts_of(scene.fixture_model())
+    assert given.len() == 2u64 && given[0u64].on && given[0u64].rgb == 0xd9b98au32
+    let p = parts_from("set=1&part=organ&colour-bone=%23102030&colour-organ=red", given)
+    assert !p[0u64].on && p[0u64].rgb == 0x102030u32
+    assert p[1u64].on && p[1u64].rgb == 0xc9707au32
+}
+
+test "parts recolour and hide the model's meshes" {
+    let model = scene.fixture_model()
+    let p = parts_of(model)
+    p[0u64].rgb = 0x010203u32
+    p[1u64].on = false
+    let bits = apply_parts(mut model, p)
+    assert bits == 1u32
+    assert model.meshes[0u64].rgb == 0x010203u32
+}
+
+test "a colour is six hex digits after a hash" {
+    assert parse_colour("#0aF0b9") is .Some(0x0af0b9u32)
+    assert parse_colour("0af0b9") is .None
+    assert parse_colour("#0af0bg") is .None
+    assert colour_text(0x0af0b9u32) == "#0af0b9"
+}
+
+test "a good graph is read, and laid out one item a line" {
+    let got = read_flow(given())
+    assert got is .Ok(_)
+    let lines = flow_lines(scene.fixture_flow())
+    assert lines.split("\n").len() == 12u64
+    assert read_flow(lines) is .Ok(_)
+    assert why(lines.replace("\"b\":2", "\"b\":9")) == "Line 8: no point has the id 9."
+}
+
+priv fn why(text: str) -> str {
+    match read_flow(text) {
+        .Ok(_) => "",
+        .Err(e) => e.clone(),
+    }
+}
+
+test "a broken graph names the line" {
+    let text = "{\n\"nodes\": [\n{\"id\": 1, \"name\": \"a\", \"p\": [0, 0, 0], \"kind\": \"Bed\"},\n{\"id\": 2, \"name\": \"b\", \"p\": [0, 0, 9], \"kind\": \"Lung\"}\n],\n\"edges\": [\n{\"a\": 1, \"b\": 2, \"kind\": \"Vein\", \"r_mm\": 2},\n{\"a\": 2, \"b\": 7, \"kind\": \"Artery\", \"r_mm\": 2}\n]\n}"
+    assert why(text) == "Line 8: no point has the id 7."
+    assert why(text.replace("\"b\": 7", "\"b\": 1").replace("\"r_mm\": 2}\n]", "\"r_mm\": 0}\n]")).starts_with("Line 8: \"r_mm\"")
+    assert why(text.replace("\"id\": 2", "\"id\": 1")).starts_with("Line 4: two points")
+    assert why(text.replace("\"r_mm\": 2},", "\"r_mm\": wide},")).starts_with("Line 7: expected")
+    assert why("{\"nodes\": [], \"edges\": []}").starts_with("Line 1:")
+    assert why("{").starts_with("Line 1:")
+}
+
+test "the frame without a script and the text frame draw the body" {
+    let out = poster(scene.fixture_model(), scene.fixture_flow(), Default.default<Settings>(), parts_of(scene.fixture_model()))
+    assert out.text.starts_with("<svg") && out.stats.drawn > 0u64
+    let text = terminal(scene.fixture_model(), scene.fixture_flow(), false)
+    assert text.split("\n").len() == 59u64
+}
+
+test "the heart layer alone beats" {
+    let model = scene.fixture_model()
+    model.layers[1u64].name = "heart"
+    let v = scene.View.front(200u32, 200u32)
+    v.beat = 0.5
+    assert model.scale_of(v, 1u8) == 0.5 && model.scale_of(v, 0u8) == 1.0
+    assert scene.beat_scale(0.5) == 1.0 && scene.beat_scale(0.175) < 0.9
+}

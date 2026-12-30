@@ -27,9 +27,22 @@ priv fn setting(flag: str, variable: str, fallback: str) -> str needs { std.sys.
     std.sys.Env.var(variable) ?? fallback.clone()
 }
 
+priv struct Hashed {
+    version: str
+    /// The body's models and graph, each under the hash of its own bytes, so a release that leaves
+    /// one as it was leaves the browser's copy good.
+    models: Vec<(str, str)>
+}
+
+priv fn short_hash(bytes: [u8]) -> str {
+    let digest = std.hash.blake3(bytes)
+    std.enc.hex_str(digest[0u64..6u64])
+}
+
 /// Hashes the built files and the themed favicon into the asset version and writes the files'
 /// `.br` and `.gz` siblings.
-priv fn prepare_assets(dir: str, favicon: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+priv fn prepare_assets(dir: str, favicon: str) -> Hashed needs { std.sys.Fs } fails { std.sys.IoError } {
+    let models: Vec<(str, str)> = []
     let all = std.bytes.Bytes.new()
     all.push_bytes(std.bytes.of_str(favicon))
     let names = asset_names()
@@ -37,10 +50,11 @@ priv fn prepare_assets(dir: str, favicon: str) -> str needs { std.sys.Fs } fails
         let path = "${dir}/${names[i]}"
         let data = std.sys.Fs.read(path)?
         all.push_bytes(data)
-        let _ = web.http.precompress_file(path)
+        if names[i].starts_with("body-") && !names[i].ends_with(".js") { models.push((names[i].clone(), short_hash(data.view_of()))) }
+        // A deploy or an earlier start has made them; the largest file takes seconds to compress.
+        if !(std.sys.Fs.exists("${path}.br") ?? false) { let _ = web.http.precompress_file(path) }
     }
-    let digest = std.hash.blake3(all.view_of())
-    std.enc.hex_str(digest[0u64..6u64])
+    Hashed { version: short_hash(all.view_of()), models: move models }
 }
 
 /// What the list is drawn from, read once.
@@ -60,13 +74,14 @@ priv fn load(config: siteconf.Config, root: str, assets: str, media: str) -> Loa
     let assets_dir = if assets.is_empty() { "${root}/site/dist" } else { assets.clone() }
     let media_dir = if media.is_empty() { "${root}/data/media" } else { media.clone() }
     let favicon = themed_favicon(std.sys.Fs.read_text("${assets_dir}/favicon.svg")?, config)
-    let version = prepare_assets(assets_dir, favicon)?
+    let Hashed { version, models } = prepare_assets(assets_dir, favicon)?
     let found = load_discover(root, config)?
+    let body: Option<BodyData> = if config.body { .Some(load_body(assets_dir)?) } else { .None }
     // A scan that was never run has no page, so nothing links one.
     let served = config.clone()
     if found.scan.is_empty() { served.scan = .None }
     let settings = Settings {
-        config: move served, favicon, assets_dir, media_dir, version, entry_count: list.entries.len(),
+        config: move served, body, favicon, assets_dir, media_dir, version, models: move models, entry_count: list.entries.len(),
         tasks: found.tasks.clone(), scan_html: found.scan.clone(), scanned: found.scanned.clone(),
     }
     Loaded { settings, list: move list, icons: move icons }

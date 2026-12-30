@@ -1,0 +1,12 @@
+/// The anatomy: a converter from BodyParts3D meshes to the two `.bmesh` models and the circulation
+/// graph the page serves.
+Package {
+    name: "awesome_blood.body"
+    src: "."
+    entry: "awesome_blood.body.convert.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    test_caps: []
+    deps: [
+        Dep { name: "scene" }
+    ]
+}

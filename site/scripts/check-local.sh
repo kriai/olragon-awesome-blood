@@ -166,6 +166,26 @@ else
   echo "ok media: none in this folder, unsafe names refused"
 fi
 
+if [ "$ROOT" = .. ]; then
+  curl -s "$BASE/body/editor" >"$TMP/body.html"
+  grep -q '<svg' "$TMP/body.html" && grep -q 'BodyParts3D' "$TMP/body.html" || fail "/body/editor has no frame or credit"
+  curl -s "$BASE/body/editor?view=ascii&set=1" | grep -q 'value="ascii" checked' || fail "/body/editor ignores its query"
+  curl -s "$BASE/body" | grep -q 'BodyParts3D' || fail "/body has no text frame"
+  ! grep -q 'href="/body' "$TMP/home.html" || fail "/ links the body"
+  for f in $(grep -o '/assets/[^"&]*' "$TMP/body.html" | sort -u); do
+    curl -s -D - -o /dev/null -H 'Accept-Encoding: br' "$BASE$f" | grep -qi 'immutable' || fail "$f is not immutable"
+  done
+  # A model is named by its own bytes, so a release that leaves it alone leaves the copy good.
+  # The island's addresses are in its props, written as hex.
+  MODEL="$(grep -o 'data-bw-props="[0-9a-f]*"' "$TMP/body.html" | cut -d'"' -f2 | xxd -r -p | LC_ALL=C grep -ao '/assets/[0-9a-f]*/body-fine.bmesh' | head -1)"
+  [ -n "$MODEL" ] || fail "/body/editor does not name the fine model"
+  curl -sD - -o /dev/null "$BASE$MODEL" | grep -qi '^cache-control:.*immutable' || fail "$MODEL is not immutable"
+  [ "$(printf %s "$MODEL" | cut -d/ -f3)" != "$(grep -o '/assets/[0-9a-f]*/site.css' "$TMP/body.html" | head -1 | cut -d/ -f3)" ] || fail "$MODEL is named by the release, not by its bytes"
+  echo "ok /body and /body/editor"
+else
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/body/editor")" = "404" ] || fail "/body/editor on a list without a body"
+fi
+
 [ "$ROOT" != .. ] || curl -s "$BASE/changes" | grep -q '>Added<' || fail "/changes has no history"
 curl -s "$BASE/feed.xml" | python3 -I -c 'import sys,xml.dom.minidom as m; d=m.parseString(sys.stdin.buffer.read()); n=len(d.getElementsByTagName("entry")); assert n or sys.argv[1] != ".."; print("ok /feed.xml,", n, "day(s)")' "$ROOT" || fail "/feed.xml"
 curl -s "$BASE/index.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); n=len(d["entries"]); assert n == len(json.load(open(sys.argv[1]))["entries"]) and "checked" in d; assert len({e["url"] for e in d["entries"]}) == n; print("ok /index.json,", n, "entries with distinct row ids")' "$ROOT/data/entries.json" || fail "/index.json"

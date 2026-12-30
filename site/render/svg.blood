@@ -1,0 +1,108 @@
+/// The SVG back end: the frame the server renders, which needs no script.
+namespace render
+
+/// The most faces an SVG holds; the coarse model stays under it.
+pub const SVG_MAX_FACES: u64 = 8000u64
+
+pub struct Svg {
+    pub text: str
+    pub stats: Stats
+}
+
+/// `v` with one decimal, the trailing `.0` left off.
+priv fn push_num(mut b: std.bytes.Bytes, v: f32) {
+    let n = (std.f32.clamp(v, -100000.0, 100000.0) * 10.0 + if v < 0.0 { -0.5 } else { 0.5 }).to_i64()
+    let m = if n < 0i64 { 0i64 - n } else { n }
+    if n < 0i64 { b.push_byte(45u8) }
+    b.push_i64(m / 10i64)
+    if m % 10i64 != 0i64 {
+        b.push_byte(46u8)
+        b.push_i64(m % 10i64)
+    }
+}
+
+priv fn push_pair(mut b: std.bytes.Bytes, lead: str, x: f32, y: f32) {
+    b.push_str(lead)
+    push_num(mut b, x)
+    b.push_byte(32u8)
+    push_num(mut b, y)
+}
+
+priv fn push_attr(mut b: std.bytes.Bytes, lead: str, v: f32) {
+    b.push_str(lead)
+    push_num(mut b, v)
+    b.push_byte(34u8)
+}
+
+/// `label` is the picture's accessible name; it is escaped here.
+pub fn svg(model: scene.Model, flow: scene.Flow, blood: scene.Blood, view: scene.View, label: str) -> Svg {
+    let pic = picture(model, flow, blood, view, 1.0, SVG_MAX_FACES)
+    let b = std.bytes.Bytes.with_capacity(pic.faces.len() * 48u64 + 1024u64)
+    b.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ")
+    b.push_u64(view.w.to_u64())
+    b.push_byte(32u8)
+    b.push_u64(view.h.to_u64())
+    b.push_str("\" width=\"")
+    b.push_u64(view.w.to_u64())
+    b.push_str("\" height=\"")
+    b.push_u64(view.h.to_u64())
+    b.push_str("\" role=\"img\" aria-label=\"")
+    b.push_str(label.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;"))
+    b.push_str("\">")
+    // Faces of one colour and opacity in a row share a path. A solid face has a thin stroke of its
+    // colour to close the hairline seams; on a see-through one the stroke would show as a net.
+    b.push_str("<g stroke-width=\".6\" stroke-linejoin=\"round\">")
+    let colour: u32 = 0u32
+    let level: u32 = 0u32
+    let open = false
+    for f in pic.faces {
+        let c = shaded(f.rgb, f.light)
+        let a = opacity_step(f.alpha)
+        if !open || c != colour || a != level {
+            if open { b.push_str("\"/>") }
+            colour = c
+            level = a
+            open = true
+            b.push_str("<path fill=\"")
+            push_hex_rgb(mut b, c)
+            if a >= OPACITY_STEPS {
+                b.push_str("\" stroke=\"")
+                push_hex_rgb(mut b, c)
+            } else {
+                b.push_str("\" fill-opacity=\"")
+                push_num(mut b, a.to_f32() / OPACITY_STEPS.to_f32())
+            }
+            b.push_str("\" d=\"")
+        }
+        push_pair(mut b, "M", f.a.x, f.a.y)
+        push_pair(mut b, "L", f.b.x, f.b.y)
+        push_pair(mut b, " ", f.c.x, f.c.y)
+        b.push_byte(90u8)
+    }
+    if open { b.push_str("\"/>") }
+    b.push_str("</g>")
+    if !pic.vessels.is_empty() {
+        b.push_str("<g fill=\"none\" stroke-linecap=\"round\">")
+        for v in pic.vessels {
+            b.push_str("<path stroke=\"")
+            push_hex_rgb(mut b, v.rgb)
+            push_attr(mut b, "\" stroke-width=\"", v.width)
+            b.push_str(" d=\"")
+            push_pair(mut b, "M", v.a.x, v.a.y)
+            push_pair(mut b, "L", v.b.x, v.b.y)
+            b.push_str("\"/>")
+        }
+        b.push_str("</g>")
+    }
+    for d in pic.dots {
+        push_attr(mut b, "<circle cx=\"", d.at.x)
+        push_attr(mut b, " cy=\"", d.at.y)
+        push_attr(mut b, " r=\"", d.r)
+        b.push_str(" fill=\"")
+        push_hex_rgb(mut b, cell_rgb(d.o2))
+        b.push_str("\"/>")
+    }
+    b.push_str("</svg>")
+    let text = std.text.from_utf8_lossy(b.view_of())
+    Svg { text, stats: pic.stats }
+}

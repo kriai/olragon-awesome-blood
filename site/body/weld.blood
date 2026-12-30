@@ -1,0 +1,103 @@
+/// Welding STL corners into shared points: corners that fall in the same cube of a fine grid become
+/// one vertex at their mean, and a triangle that collapses, or repeats another, is dropped.
+namespace awesome_blood.body
+
+/// A surface as shared points and three indices a triangle.
+pub struct Surface {
+    pub points: Vec<[f32; 3]>
+    pub tris: Vec<u32>
+}
+
+pub fn Surface.triangle_count(s: Surface) -> u64 { s.tris.len() / 3u64 }
+
+/// Grid coordinates are offset to stay positive: the body is within 4 m of its origin.
+priv const OFFSET: f32 = 4000.0
+/// Corners closer than this grid are one point, in millimetres.
+pub const WELD_MM: f32 = 0.02
+
+priv fn cell_key(p: [f32; 3], cell: f32) -> u64 {
+    let key: u64 = 0u64
+    for k in 0..3u64 {
+        let at = std.f32.max((p[k] + OFFSET) / cell, 0.0).to_u64()
+        key = key * 2097152u64 + std.num.min(at, 2097151u64)
+    }
+    key
+}
+
+/// Whether a triangle of these three vertices was already kept. The smallest vertex names a chain of
+/// the triangles that start there; the other two are compared in order, so a turned copy of a face is
+/// found and its back side is not.
+priv struct Seen {
+    head: Map<u32, u64>
+    next: Vec<u64>
+    second: Vec<u32>
+    third: Vec<u32>
+}
+
+priv fn Seen.new() -> Seen {
+    Seen { head: Map.new<u32, u64>(), next: [], second: [], third: [] }
+}
+
+priv fn Seen.add(mut s: Seen, a: u32, b: u32, c: u32) -> bool {
+    let first = s.head.lookup(a) ?? std.u64.MAX
+    let at = first
+    while at != std.u64.MAX {
+        if s.second[at] == b && s.third[at] == c { return false }
+        at = s.next[at]
+    }
+    s.head.insert(a, s.second.len())
+    s.next.push(first)
+    s.second.push(b)
+    s.third.push(c)
+    true
+}
+
+/// `corners` (three per triangle) on a grid of `cell` millimetres.
+pub fn cluster(corners: [[f32; 3]], cell: f32) -> Surface {
+    let ids = Map.new<u64, u32>()
+    let sums: Vec<[f64; 3]> = []
+    let counts: Vec<u32> = []
+    let of: Vec<u32> = Vec.with_capacity<u32>(corners.len())
+    for i in 0..corners.len() {
+        let key = cell_key(corners[i], cell)
+        let id = ids.lookup(key) ?? sums.len().to_u32()
+        if id.to_u64() == sums.len() {
+            ids.insert(key, id)
+            sums.push([0.0, 0.0, 0.0])
+            counts.push(0u32)
+        }
+        for k in 0..3u64 { sums[id.to_u64()][k] += corners[i][k].to_f64() }
+        counts[id.to_u64()] += 1u32
+        of.push(id)
+    }
+
+    // Keep the triangles first, then only the vertices they use, numbered in the order of first use.
+    let seen = Seen.new()
+    let kept: Vec<u32> = []
+    for t in 0..(corners.len() / 3u64) {
+        let a = of[t * 3u64]
+        let b = of[t * 3u64 + 1u64]
+        let c = of[t * 3u64 + 2u64]
+        if a == b || b == c || a == c { continue }
+        // Rotated so the smallest comes first, which keeps the winding.
+        let (x, y, z) = if a < b && a < c { (a, b, c) } else if b < c { (b, c, a) } else { (c, a, b) }
+        if !seen.add(x, y, z) { continue }
+        kept.push(x)
+        kept.push(y)
+        kept.push(z)
+    }
+    let renamed: Vec<u32> = Vec.filled<u32>(sums.len(), std.u32.MAX)
+    let points: Vec<[f32; 3]> = []
+    let tris: Vec<u32> = Vec.with_capacity<u32>(kept.len())
+    for v in kept {
+        let at = v.to_u64()
+        if renamed[at] == std.u32.MAX {
+            renamed[at] = points.len().to_u32()
+            let n = counts[at].to_f64()
+            points.push([(sums[at][0u64] / n).to_f32(), (sums[at][1u64] / n).to_f32(), (sums[at][2u64] / n).to_f32()])
+        }
+        tris.push(renamed[at])
+    }
+    Surface { points: move points, tris: move tris }
+}
+

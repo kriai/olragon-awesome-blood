@@ -70,6 +70,44 @@ Gate: a local run over all 133 entries reports thumb 133/133 (or names each miss
 - Design: the site's tokens (ground, plasma, arterial); vessels arterial red, veins a venous purple that passes contrast as
   a line colour; text rules as before. Reduced motion: no auto-rotate, cells still on request.
 
+**Unit D as built:** the mirror holds binary STL (version 3.0), not OBJ, so the converter reads STL. Arm bones are in the
+skeleton so the arm beds lie in something; the other organs are fetched only to place their beds. Leg muscles are left
+out. BodyParts3D has no leg arteries or veins, so the legs' vessels exist only in the flow graph.
+Simplification is quadric edge collapse (Garland-Heckbert), not the vertex clustering written above, which left stair steps
+and melted the coarse model. The fine model splits each layer's budget between its parts by surface area; the coarse one
+splits 7,900 over the whole body by area times a layer weight (heart 4, brain and vessels 2, skeleton and lungs 1), at
+least 100 a part (`body/parts.json`).
+Model space is BodyParts3D's own, as `scene` defines it. Run:
+`bun scripts/body-fetch.ts && blood run --release awesome_blood.body.convert.main` (in `site/`, in Terminal);
+`bun scripts/body-draw.ts coarse out.svg` draws the graph over a model (`docs/design/shots/anatomy-*.png`).
+
+## Renderer as built (unit R)
+- **API.** `render.svg(model, flow, blood, view, label) -> Svg{text, stats}` · `render.ascii(model, flow, blood, view, colour) ->
+  Ascii{text, stats}` (`view.w`, `view.h` are columns and rows) · `render.canvas(mut web.Canvas2d, model, flow, blood, view,
+  dpr, max_faces) -> Stats` · `render.upload(mut web.GpuBuf, model)` once, then `render.frame(mut web.GpuBuf, model, flow,
+  blood, view, dpr) -> Stats`. Upload again after a lost GL context or a new model.
+- **WebGL2 has no depth buffer.** `blood-gpu.js` v4 asks for `depth: false` and has no depth-test op, so the GPU view is an
+  deliberate X-ray (front faces, translucent, painted by layer from a faint skeleton to the
+  heart, far to near within a layer; opacity by layer id in `render/gl.blood xray_of`). Faces inside one concave mesh can overlap in the wrong order.
+  Exact hidden surfaces need a depth op upstream in blood-web, or a CPU sort per view: an (agy) follow-up.
+- **Check it in a browser:** `bun site/scripts/render-shots.ts` (all four back ends on the fixtures).
+
+## Editor as built (unit E)
+- Members `editor` (settings, server frame, island) and `editor-wasm` (`body.wasm`, apart from the home page's module).
+  `"body": true` in site.json turns `/body/editor` and `/body` on; models and runners are versioned `/assets/`.
+- `scene.View` gained `focus`/`fx,fy,fz` (turn about the heart) and `beat` (the heart layer's size, all four back ends).
+- All four back ends and the still frame paint the same X-ray: one table (`render.xray_of`) gives each layer its turn
+  and opacity, so the heart shows through the ribs. Text characters draw a faint layer with thin glyphs and dim
+  colour, and the heart over the vessel lines and cells.
+- WebGL is the picked back end at load; the flow lines start off.
+- `body-page.js` (under 30 lines) is the one hand-written script. blood-web v4 gives an island no clock, no GPU
+  state and no pointer capture, so it reports frame time, a lost or restored context and a missing WebGL 2 to the
+  island through a hidden field, and captures the drag's pointer. The island decides what each means.
+- The models and the graph are served under the hash of their own bytes, immutable.
+- Open: the runtime fetches with `cache: "no-store"` (`blood-net.js`, and `FetchOptions` has no cache field), so the
+  model is still downloaded on each visit (1.2 MB brotli for WebGL).
+- Check: `sh site/scripts/check-local.sh`, then `bun site/scripts/body-check.ts <url>` against a running server.
+
 ## Order
 M, R and D run in parallel now. E starts when R's contract and SVG back end are on its branch. Merge order R, D, E, M.
 Performance or architecture trouble in R (frame time, WebGL path) is an (agy) follow-up, not a blocker for the editor.

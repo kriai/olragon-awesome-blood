@@ -17,6 +17,8 @@ priv const R_FEED: u32 = 112u32
 priv const R_INDEX: u32 = 113u32
 priv const R_LLMS: u32 = 114u32
 priv const R_SCAN: u32 = 130u32
+priv const R_BODY: u32 = 131u32
+priv const R_BODY_EDITOR: u32 = 132u32
 
 /// Scripts: this site, the WebAssembly islands and the two analytics services.
 priv const CSP: str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.googletagmanager.com https://analytics.vapp.vn; connect-src 'self' https://analytics.vapp.vn https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.vappcdn.com; font-src 'self' https://fonts.vappcdn.com https://*.vappcdn.com; img-src 'self' data: https:; media-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -57,11 +59,11 @@ priv fn not_found(req: http.Request) -> http.Response needs { Site } {
     html(req, 404u16, not_found_page())
 }
 
-/// `/assets/{version}/{name}`: only the listed files, only under the current version.
+/// `/assets/{version}/{name}`: only the listed files, only under the current version of that file.
 priv fn asset(req: http.Request) -> http.Response needs { Site, std.sys.Fs } {
     let version = req.param(0u64) ?? ""
     let name = req.param(1u64) ?? ""
-    if version != Site.version() || !asset_names().contains(name.clone()) { return not_found(req) }
+    if version != Site.version_of(name) || !asset_names().contains(name.clone()) { return not_found(req) }
     if name == "favicon.svg" { return plain(Site.favicon(), "image/svg+xml", "public, max-age=31536000, immutable") }
     web.http.serve_file_req(req, "${Site.assets_dir()}/${name}", false)
 }
@@ -110,6 +112,8 @@ pub layer Routes: http.Exchange needs {
         b.add(.Get, "/feed.xml", R_FEED)?
         b.add(.Get, "/index.json", R_INDEX)?
         b.add(.Get, "/llms.txt", R_LLMS)?
+        b.add(.Get, "/body", R_BODY)?
+        b.add(.Get, "/body/editor", R_BODY_EDITOR)?
     }
 
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
@@ -131,6 +135,13 @@ pub layer Routes: http.Exchange needs {
         if id == R_VITALS && Site.config().instrument == "vitals" { return .Reply(html(req, 200u16, vitals_page(current()))) }
         if id == R_HOW { return .Reply(html(req, 200u16, how_response())) }
         if id == R_SCAN && !Site.scan_html().is_empty() { return .Reply(html(req, 200u16, scan_page())) }
+        if id == R_BODY || id == R_BODY_EDITOR {
+            let .Some(data) = Site.body() else { return .Reply(not_found(req)) }
+            let query = std.text.from_utf8_lossy(req.query())
+            if id == R_BODY_EDITOR { return .Reply(html(req, 200u16, body_editor_page(data, query))) }
+            let text = body_text(data, wants_colour(req.header("User-Agent") ?? "", query))
+            return .Reply(plain(move text, "text/plain; charset=utf-8", "no-store"))
+        }
         if id == R_EVENTS {
             let out = web.http.sse_subscribe(meta.conn_id, TOPIC, 15000u64)
             if out is .Sse { .. } {

@@ -1,0 +1,185 @@
+/// The text back end, for the page and `curl`: a raster of character cells, the shade ramp for the
+/// light and the colour for the layer, painted in the X-ray's layer order. Vessels are lines over the
+/// body and cells are `O` (rich in oxygen) or `o`.
+namespace render
+
+/// Thin to dense. It leaves out the characters the vessels and cells use.
+priv const RAMP: str = ".,:;=+*#%@"
+/// A character cell is about twice as tall as it is wide.
+priv const CELL_TALL: f32 = 2.0
+
+priv struct Raster {
+    w: u64
+    h: u64
+    ch: Vec<u8>
+    rgb: Vec<u32>
+    near: Vec<f32>
+}
+
+/// Writes a character where nothing nearer stands. `near` is 1 / distance, so larger wins.
+priv fn put(mut r: Raster, x: i64, y: i64, near: f32, ch: u8, rgb: u32) {
+    if x < 0i64 || y < 0i64 || x >= r.w.to_i64() || y >= r.h.to_i64() { return }
+    let at = y.to_u64() * r.w + x.to_u64()
+    if near < r.near[at] { return }
+    r.near[at] = near
+    r.ch[at] = ch
+    r.rgb[at] = rgb
+}
+
+priv fn edge_side(a: Spot, b: Spot, x: f32, y: f32) -> f32 { (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) }
+
+priv fn fill_face(mut r: Raster, f: Face) {
+    let shade = std.f32.clamp((f.light - 0.28) / 0.72, 0.0, 1.0)
+    // A faint layer gets thin glyphs and a strong one dense glyphs; the light moves within that.
+    let strength = opacity_step(f.alpha).to_f32() / OPACITY_STEPS.to_f32()
+    let ch = RAMP.byte(((0.6 * strength + 0.4 * shade) * (RAMP.len() - 1u64).to_f32() + 0.5).to_u64())
+    // A faint layer is a dim colour, so that the heart and vessels read.
+    let rgb = shaded(f.rgb, 0.45 + 0.55 * strength)
+    // A later layer covers an earlier one, and within a layer the nearer face wins. The heart, the
+    // last layer, stands over the vessel lines and cells too, or a few characters would lose it.
+    let turn = if f.turn >= HEART_TURN { 3000000.0 } else { f.turn.to_f32() }
+    let x0 = std.f32.max(0.0, std.f32.floor(std.f32.min(f.a.x, std.f32.min(f.b.x, f.c.x)))).to_i64()
+    let x1 = std.f32.min(r.w.to_f32() - 1.0, std.f32.floor(std.f32.max(f.a.x, std.f32.max(f.b.x, f.c.x)))).to_i64()
+    let y0 = std.f32.max(0.0, std.f32.floor(std.f32.min(f.a.y, std.f32.min(f.b.y, f.c.y)))).to_i64()
+    let y1 = std.f32.min(r.h.to_f32() - 1.0, std.f32.floor(std.f32.max(f.a.y, std.f32.max(f.b.y, f.c.y)))).to_i64()
+    let area = edge_side(f.a, f.b, f.c.x, f.c.y)
+    let hit = false
+    if area != 0.0 {
+        for yi in y0..=y1 {
+            for xi in x0..=x1 {
+                let x = xi.to_f32() + 0.5
+                let y = yi.to_f32() + 0.5
+                let wa = edge_side(f.b, f.c, x, y) / area
+                let wb = edge_side(f.c, f.a, x, y) / area
+                let wc = 1.0 - wa - wb
+                if wa < 0.0 || wb < 0.0 || wc < 0.0 { continue }
+                hit = true
+                put(mut r, xi, yi, turn + wa / f.a.z + wb / f.b.z + wc / f.c.z, ch, rgb)
+            }
+        }
+    }
+    // A face too thin to cover a cell's centre still marks the cell it is in, so that thin bones show.
+    if !hit {
+        let x = (f.a.x + f.b.x + f.c.x) / 3.0
+        let y = (f.a.y + f.b.y + f.c.y) / 3.0
+        put(mut r, std.f32.floor(x).to_i64(), std.f32.floor(y).to_i64(), turn + 3.0 / (f.a.z + f.b.z + f.c.z), ch, rgb)
+    }
+}
+
+priv fn draw_vessel(mut r: Raster, v: Vessel) {
+    let dx = v.b.x - v.a.x
+    let dy = v.b.y - v.a.y
+    // The slope as it looks on screen, where a row is twice as high as a column is wide.
+    let ax = std.f32.abs(dx)
+    let ay = std.f32.abs(dy) * CELL_TALL
+    let ch: u8 = if ay < ax * 0.4 {
+        45u8
+    } else if ax < ay * 0.4 {
+        124u8
+    } else if (dx > 0.0) == (dy > 0.0) {
+        92u8
+    } else {
+        47u8
+    }
+    let steps = std.f32.max(1.0, std.f32.max(ax, std.f32.abs(dy))).to_u64()
+    for i in 0..=steps {
+        let k = i.to_f32() / steps.to_f32()
+        // Over the body: a vessel is seen through it.
+        put(mut r, std.f32.floor(v.a.x + dx * k).to_i64(), std.f32.floor(v.a.y + dy * k).to_i64(), 1000000.0, ch, v.rgb)
+    }
+}
+
+pub struct Ascii {
+    pub text: str
+    pub stats: Stats
+}
+
+priv struct Painted {
+    raster: Raster
+    stats: Stats
+}
+
+priv fn paint_cells(model: scene.Model, flow: scene.Flow, blood: scene.Blood, view: scene.View) -> Painted {
+    let pic = picture(model, flow, blood, view, CELL_TALL, 0u64)
+    let w = std.num.clamp(view.w.to_u64(), 1u64, 400u64)
+    let h = std.num.clamp(view.h.to_u64(), 1u64, 200u64)
+    let r = Raster {
+        w,
+        h,
+        ch: Vec.filled<u8>(w * h, 32u8),
+        rgb: Vec.filled<u32>(w * h, 0u32),
+        near: Vec.filled<f32>(w * h, 0.0),
+    }
+    for f in pic.faces { fill_face(mut r, f) }
+    for v in pic.vessels { draw_vessel(mut r, v) }
+    for d in pic.dots {
+        let ch: u8 = if d.o2 > 0.6 { 79u8 } else { 111u8 }
+        put(mut r, std.f32.floor(d.at.x).to_i64(), std.f32.floor(d.at.y).to_i64(), 2000000.0, ch, cell_rgb(d.o2))
+    }
+    Painted { raster: move r, stats: pic.stats }
+}
+
+/// Where row `y` ends without its trailing blanks.
+priv fn row_end(r: Raster, y: u64) -> u64 {
+    let end = r.w
+    while end > 0u64 && r.ch[y * r.w + end - 1u64] == 32u8 { end -= 1u64 }
+    end
+}
+
+/// `view.w` columns by `view.h` rows, one line each. `colour` adds 24-bit ANSI colour.
+pub fn ascii(model: scene.Model, flow: scene.Flow, blood: scene.Blood, view: scene.View, colour: bool) -> Ascii {
+    let p = paint_cells(model, flow, blood, view)
+    let w = p.raster.w
+    let out = std.bytes.Bytes.with_capacity(w * p.raster.h + p.raster.h)
+    for y in 0..p.raster.h {
+        let now: u32 = 0u32
+        for x in 0..row_end(p.raster, y) {
+            let at = y * w + x
+            let ch = p.raster.ch[at]
+            if colour && ch != 32u8 && p.raster.rgb[at] != now {
+                now = p.raster.rgb[at]
+                out.push_str("\x1b[38;2;")
+                out.push_u64(((now >> 16u32) & 255u32).to_u64())
+                out.push_byte(59u8)
+                out.push_u64(((now >> 8u32) & 255u32).to_u64())
+                out.push_byte(59u8)
+                out.push_u64((now & 255u32).to_u64())
+                out.push_byte(109u8)
+            }
+            out.push_byte(ch)
+        }
+        if colour && now != 0u32 { out.push_str("\x1b[0m") }
+        out.push_byte(10u8)
+    }
+    let text = std.text.from_utf8_lossy(out.view_of())
+    Ascii { text, stats: p.stats }
+}
+
+/// The same characters as markup for inside a `<pre>`, a `<span>` for each run of one colour. No
+/// character it writes needs escaping.
+pub fn ascii_html(model: scene.Model, flow: scene.Flow, blood: scene.Blood, view: scene.View) -> Ascii {
+    let p = paint_cells(model, flow, blood, view)
+    let w = p.raster.w
+    let out = std.bytes.Bytes.with_capacity(w * p.raster.h * 4u64)
+    for y in 0..p.raster.h {
+        let now: u32 = 0u32
+        let open = false
+        for x in 0..row_end(p.raster, y) {
+            let at = y * w + x
+            let ch = p.raster.ch[at]
+            if ch != 32u8 && (!open || p.raster.rgb[at] != now) {
+                if open { out.push_str("</span>") }
+                now = p.raster.rgb[at]
+                open = true
+                out.push_str("<span style=\"color:")
+                push_hex_rgb(mut out, now)
+                out.push_str("\">")
+            }
+            out.push_byte(ch)
+        }
+        if open { out.push_str("</span>") }
+        out.push_byte(10u8)
+    }
+    let text = std.text.from_utf8_lossy(out.view_of())
+    Ascii { text, stats: p.stats }
+}

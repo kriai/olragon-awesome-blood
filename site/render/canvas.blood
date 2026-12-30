@@ -1,0 +1,74 @@
+/// The Canvas 2D back end: the sorted faces as `BWC2` commands for `blood-canvas2d.js`.
+namespace render
+
+/// How far each corner is pushed out from the middle, in pixels, to close the seams between faces.
+priv const SEAM: f32 = 0.45
+
+priv fn corner(p: Spot, mx: f32, my: f32) -> (f32, f32) {
+    let dx = p.x - mx
+    let dy = p.y - my
+    let l = std.f32.sqrt(dx * dx + dy * dy)
+    if l <= 0.0 { return (p.x, p.y) }
+    (p.x + dx / l * SEAM, p.y + dy / l * SEAM)
+}
+
+priv fn red(rgb: u32) -> u8 { ((rgb >> 16u32) & 255u32).to_u8() }
+priv fn green(rgb: u32) -> u8 { ((rgb >> 8u32) & 255u32).to_u8() }
+priv fn blue(rgb: u32) -> u8 { (rgb & 255u32).to_u8() }
+
+/// Appends one frame. `view.w` and `view.h` are CSS pixels and `dpr` the screen's pixel ratio; the
+/// canvas is cleared, so the page's ground shows. `max_faces` 0 is no cap.
+pub fn canvas(
+    mut c: web.Canvas2d, model: scene.Model, flow: scene.Flow, blood: scene.Blood, view: scene.View, dpr: f32,
+    max_faces: u64,
+) -> Stats {
+    let pic = picture(model, flow, blood, view, 1.0, max_faces)
+    let w = view.w.to_f32()
+    let h = view.h.to_f32()
+    c.size(w, h, dpr)
+    c.clear_rect(0.0, 0.0, w, h)
+    let colour: u32 = 0u32
+    let level: u32 = 0u32
+    let open = false
+    for f in pic.faces {
+        let next = shaded(f.rgb, f.light)
+        let a = opacity_step(f.alpha)
+        if !open || next != colour || a != level {
+            if open { c.fill() }
+            colour = next
+            level = a
+            open = true
+            c.fill_rgba(red(next), green(next), blue(next), a.to_f32() / OPACITY_STEPS.to_f32())
+            c.begin_path()
+        }
+        let mx = (f.a.x + f.b.x + f.c.x) / 3.0
+        let my = (f.a.y + f.b.y + f.c.y) / 3.0
+        // Grown edges would show as a net where faces are see-through.
+        let grow = a >= OPACITY_STEPS
+        let (ax, ay) = if grow { corner(f.a, mx, my) } else { (f.a.x, f.a.y) }
+        let (bx, by) = if grow { corner(f.b, mx, my) } else { (f.b.x, f.b.y) }
+        let (cx, cy) = if grow { corner(f.c, mx, my) } else { (f.c.x, f.c.y) }
+        c.move_to(ax, ay)
+        c.line_to(bx, by)
+        c.line_to(cx, cy)
+        c.close_path()
+    }
+    if open { c.fill() }
+    if !pic.vessels.is_empty() { c.line_cap(1u8) }
+    for v in pic.vessels {
+        c.stroke_rgba(red(v.rgb), green(v.rgb), blue(v.rgb), 1.0)
+        c.line_width(v.width)
+        c.begin_path()
+        c.move_to(v.a.x, v.a.y)
+        c.line_to(v.b.x, v.b.y)
+        c.stroke()
+    }
+    for d in pic.dots {
+        let rgb = cell_rgb(d.o2)
+        c.fill_rgba(red(rgb), green(rgb), blue(rgb), 1.0)
+        c.begin_path()
+        c.arc(d.at.x, d.at.y, d.r, 0.0, std.f32.TAU, false)
+        c.fill()
+    }
+    pic.stats
+}

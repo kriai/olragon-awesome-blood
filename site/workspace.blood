@@ -15,6 +15,12 @@ Workspace {
         "visitors",
         "server",
         "signals",
+        "scene",
+        "body",
+        "render",
+        "editor",
+        "editor-wasm",
+        "scripts/render-demo",
     ]
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }

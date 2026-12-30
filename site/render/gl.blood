@@ -1,0 +1,230 @@
+/// The WebGL2 back end, as `BWGL` commands for `blood-gpu.js`. `upload` sends the meshes once;
+/// `frame` sends the view, the vessels and the cells.
+///
+/// The runner's context has no depth buffer and no depth test, so hidden surfaces cannot be removed
+/// exactly. The body is drawn as an X-ray on purpose: only front faces, translucent, denser toward the
+/// outline, layer by layer from the faint skeleton to the heart (`xray_of`), far to near within a
+/// layer. The vessels and cells are drawn over it at full strength.
+namespace render
+
+priv const MESH_PROGRAM: u32 = 1u32
+priv const VESSEL_PROGRAM: u32 = 2u32
+priv const CELL_PROGRAM: u32 = 3u32
+priv const VESSEL_BUFFER: u32 = 1u32
+priv const CELL_BUFFER: u32 = 2u32
+/// Mesh `i` is in buffer `FIRST_MESH_BUFFER + i`.
+priv const FIRST_MESH_BUFFER: u32 = 10u32
+/// Position and normal or colour: six floats a vertex.
+priv const STRIDE: u32 = 24u32
+
+priv const MESH_VS: str = r#"#version 300 es
+layout(location=0) in vec3 a_pos;
+layout(location=1) in vec3 a_nrm;
+uniform mat4 u_mvp;
+uniform vec3 u_eye;
+uniform vec3 u_mid;
+uniform float u_k;
+out vec3 v_nrm;
+out vec3 v_to_eye;
+void main() {
+  v_nrm = a_nrm;
+  vec3 p = u_mid + (a_pos - u_mid) * u_k;
+  v_to_eye = u_eye - p;
+  gl_Position = u_mvp * vec4(p, 1.0);
+}"#
+
+priv const MESH_FS: str = r#"#version 300 es
+precision mediump float;
+in vec3 v_nrm;
+in vec3 v_to_eye;
+uniform vec3 u_light;
+uniform vec3 u_color;
+uniform float u_alpha;
+out vec4 o;
+void main() {
+  if (!gl_FrontFacing) discard;
+  vec3 n = normalize(v_nrm);
+  float lit = 0.28 + 0.72 * max(dot(n, u_light), 0.0);
+  float rim = 1.0 - abs(dot(n, normalize(v_to_eye)));
+  o = vec4(u_color * lit, u_alpha + (1.0 - u_alpha) * 0.35 * rim * rim);
+}"#
+
+priv const VESSEL_VS: str = r#"#version 300 es
+layout(location=0) in vec3 a_pos;
+layout(location=1) in vec3 a_color;
+uniform mat4 u_mvp;
+uniform float u_size;
+out vec3 v_color;
+void main() {
+  v_color = a_color;
+  gl_Position = u_mvp * vec4(a_pos, 1.0);
+  gl_PointSize = u_size;
+}"#
+
+priv const VESSEL_FS: str = r#"#version 300 es
+precision mediump float;
+in vec3 v_color;
+out vec4 o;
+void main() { o = vec4(v_color, 1.0); }"#
+
+priv const CELL_FS: str = r#"#version 300 es
+precision mediump float;
+in vec3 v_color;
+out vec4 o;
+void main() {
+  vec2 d = gl_PointCoord - 0.5;
+  if (dot(d, d) > 0.25) discard;
+  o = vec4(v_color, 1.0);
+}"#
+
+priv fn push_f32(mut b: std.bytes.Bytes, v: f32) { b.push_u32_le(std.f32.to_bits(v)) }
+
+priv fn push_vec3(mut b: std.bytes.Bytes, v: [f32; 3]) {
+    for k in 0..3u64 { push_f32(mut b, v[k]) }
+}
+
+priv fn rgb_vec(rgb: u32) -> [f32; 3] {
+    [
+        ((rgb >> 16u32) & 255u32).to_f32() / 255.0,
+        ((rgb >> 8u32) & 255u32).to_f32() / 255.0,
+        (rgb & 255u32).to_f32() / 255.0,
+    ]
+}
+
+/// A mesh unrolled to three vertices a triangle: the runner draws no index buffers.
+priv fn unrolled(m: scene.Mesh) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.with_capacity(m.idx.len() * STRIDE.to_u64())
+    for i in m.idx {
+        push_vec3(mut b, m.point(i.to_u64()))
+        push_vec3(mut b, m.normal(i.to_u64()))
+    }
+    b
+}
+
+/// Appends the programs and one static buffer per mesh. Send it once, and again after the context
+/// is restored or the model changes.
+pub fn upload(mut g: web.GpuBuf, model: scene.Model) {
+    g.create_program(MESH_PROGRAM, MESH_VS, MESH_FS)
+    g.create_program(VESSEL_PROGRAM, VESSEL_VS, VESSEL_FS)
+    g.create_program(CELL_PROGRAM, VESSEL_VS, CELL_FS)
+    for i in 0..model.meshes.len() {
+        let data = unrolled(model.meshes[i])
+        g.create_buffer(FIRST_MESH_BUFFER + i.to_u32(), data.view_of(), false)
+    }
+}
+
+/// The shown meshes in painting order: by layer, then far to near by the middle of their boxes.
+priv fn mesh_order(model: scene.Model, view: scene.View, cam: Camera) -> Vec<u64> {
+    let keys: Vec<u64> = []
+    for i in 0..model.meshes.len() {
+        let m = model.meshes[i]
+        if !view.shows(m.layer) || m.idx.is_empty() { continue }
+        let middle: [f32; 3] = [
+            (m.bbox_min[0u64] + m.bbox_max[0u64]) * 0.5,
+            (m.bbox_min[1u64] + m.bbox_max[1u64]) * 0.5,
+            (m.bbox_min[2u64] + m.bbox_max[2u64]) * 0.5,
+        ]
+        let z = std.f32.clamp(cam.project(middle).z, 0.0, 1000000.0)
+        let near_last = 1000000000u64 - (z * 1000.0).to_u64()
+        keys.push((xray_of(model, m.layer).turn << 48u32) | (near_last << 16u32) | i)
+    }
+    keys.sort()
+    let order: Vec<u64> = []
+    for k in keys { order.push(k & 65535u64) }
+    order
+}
+
+priv fn along(from: [f32; 3], side: [f32; 3], k: f32) -> [f32; 3] {
+    [from[0u64] + side[0u64] * k, from[1u64] + side[1u64] * k, from[2u64] + side[2u64] * k]
+}
+
+/// Each vessel as a flat ribbon facing the camera, as wide as the vessel.
+priv fn ribbons(flow: scene.Flow, view: scene.View, cam: Camera) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    if !view.show_flow { return b }
+    for e in flow.edges {
+        let .Some(i) = flow.node_index(e.a) else { continue }
+        let .Some(j) = flow.node_index(e.b) else { continue }
+        let p = flow.nodes[i].p
+        let q = flow.nodes[j].p
+        let side = unit(cross(sub(q, p), cam.forward))
+        let r = std.f32.max(e.r_mm, cam.radius * 0.002)
+        let color = rgb_vec(vessel_rgb(flow, e))
+        let corners: [[f32; 3]; 6] = [
+            along(p, side, r), along(p, side, -r), along(q, side, r),
+            along(q, side, r), along(p, side, -r), along(q, side, -r),
+        ]
+        for v in 0..6u64 {
+            push_vec3(mut b, corners[v])
+            push_vec3(mut b, color)
+        }
+    }
+    b
+}
+
+priv fn points(flow: scene.Flow, blood: scene.Blood, view: scene.View) -> std.bytes.Bytes {
+    let b = std.bytes.Bytes.new()
+    if !view.show_cells { return b }
+    for (p, _r, o2) in cell_points(flow, blood) {
+        push_vec3(mut b, p)
+        push_vec3(mut b, rgb_vec(cell_rgb(o2)))
+    }
+    b
+}
+
+priv fn bind(mut g: web.GpuBuf, buffer: u32) {
+    g.bind_attrib(buffer, 0u32, 3u32, STRIDE, 0u32)
+    g.bind_attrib(buffer, 1u32, 3u32, STRIDE, 12u32)
+}
+
+/// Appends one frame over the buffers `upload` made. `view.w` and `view.h` are CSS pixels.
+/// `drawn` counts the triangles sent to the GPU, which culls the back faces itself.
+pub fn frame(
+    mut g: web.GpuBuf, model: scene.Model, flow: scene.Flow, blood: scene.Blood, view: scene.View, dpr: f32,
+) -> Stats {
+    let cam = Camera.of(model, flow, view, 1.0)
+    let matrix = cam.matrix()
+    g.resize(view.w.to_f32(), view.h.to_f32(), dpr)
+    g.clear_color(0.0, 0.0, 0.0, 0.0)
+    g.set_blend(web.GPU_BLEND_ALPHA)
+    g.use_program(MESH_PROGRAM)
+    g.uniform_mat4("u_mvp", matrix)
+    g.uniform_3f("u_eye", cam.eye[0u64], cam.eye[1u64], cam.eye[2u64])
+    let light = cam.light()
+    g.uniform_3f("u_light", light[0u64], light[1u64], light[2u64])
+    let drawn: u64 = 0u64
+    for i in mesh_order(model, view, cam) {
+        let m = model.meshes[i]
+        let color = rgb_vec(m.rgb)
+        g.uniform_3f("u_color", color[0u64], color[1u64], color[2u64])
+        g.uniform_3f(
+            "u_mid",
+            (m.bbox_min[0u64] + m.bbox_max[0u64]) * 0.5,
+            (m.bbox_min[1u64] + m.bbox_max[1u64]) * 0.5,
+            (m.bbox_min[2u64] + m.bbox_max[2u64]) * 0.5,
+        )
+        g.uniform_1f("u_k", model.scale_of(view, m.layer))
+        g.uniform_1f("u_alpha", xray_of(model, m.layer).alpha)
+        bind(mut g, FIRST_MESH_BUFFER + i.to_u32())
+        g.draw_arrays(web.GPU_TRIANGLES, 0u32, m.idx.len().to_u32())
+        drawn += m.triangle_count()
+    }
+    let lines = ribbons(flow, view, cam)
+    if !lines.is_empty() {
+        g.use_program(VESSEL_PROGRAM)
+        g.uniform_mat4("u_mvp", matrix)
+        g.create_buffer(VESSEL_BUFFER, lines.view_of(), true)
+        bind(mut g, VESSEL_BUFFER)
+        g.draw_arrays(web.GPU_TRIANGLES, 0u32, (lines.len() / STRIDE.to_u64()).to_u32())
+    }
+    let cells = points(flow, blood, view)
+    if !cells.is_empty() {
+        g.use_program(CELL_PROGRAM)
+        g.uniform_mat4("u_mvp", matrix)
+        g.uniform_1f("u_size", std.f32.max(3.0, view.h.to_f32() / 110.0) * dpr)
+        g.create_buffer(CELL_BUFFER, cells.view_of(), true)
+        bind(mut g, CELL_BUFFER)
+        g.draw_arrays(web.GPU_POINTS, 0u32, (cells.len() / STRIDE.to_u64()).to_u32())
+    }
+    Stats { drawn, culled: 0u64, dropped: 0u64 }
+}
