@@ -1,0 +1,35 @@
+namespace ui
+
+priv fn today() -> i64 { day_number("2026-12-30") ?? 0i64 }
+
+priv fn signal(stars: u64, pushed: str, archived: bool) -> model.Signal {
+    model.Signal { repo: "a/b", stars, pushed: pushed.clone(), license: "MIT", archived, blood_permille: 912u64 }
+}
+
+test "a live repository" {
+    let n = note(.Some(signal(1234u64, "2026-12-27", false)), "", today())
+    assert n.line == "1.2k stars, pushed 3 days ago, MIT, 91% Blood"
+    assert !n.quiet
+}
+
+test "quiet after a year, not on the last day of it" {
+    let at = note(.Some(signal(1u64, "2025-12-30", false)), "", today())
+    assert at.line == "1 star, pushed 1 year ago, MIT, 91% Blood"
+    assert !at.quiet
+    let past = note(.Some(signal(2u64, "2025-03-02", false)), "Web", today())
+    assert past.line == "Web, 2 stars, quiet since Mar 2025, MIT, 91% Blood"
+    assert past.quiet
+}
+
+test "an archived repository says so once" {
+    let n = note(.Some(signal(12000u64, "2024-01-01", true)), "", today())
+    assert n.line == "archived, 12k stars, MIT, 91% Blood"
+    assert n.quiet
+}
+
+test "what is unknown is left out" {
+    let n = note(.Some(model.Signal { repo: "a/b", stars: 0u64 }), "", today())
+    assert n.line == "0 stars"
+    assert note(.None, "", today()).line == ""
+    assert note(.None, "Web", today()).line == "Web"
+}

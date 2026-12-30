@@ -1,0 +1,247 @@
+/// Search, sort and filters of the list. All of it lives in the address, so it works without
+/// JavaScript and a result can be linked.
+namespace ui
+
+@derive(Copy, Eq, Show, Default)
+pub enum Sort {
+    @std.Default(default)
+    Ours,
+    Stars,
+    Active,
+    New,
+}
+
+priv fn sort_value(s: Sort) -> str {
+    match s {
+        .Ours => "ours",
+        .Stars => "stars",
+        .Active => "active",
+        .New => "new",
+    }
+}
+
+@derive(Eq, Show, Default)
+pub struct Query {
+    /// Words to look for; all of them must match.
+    pub q: str = ""
+    pub sort: Sort = .Ours
+    /// Only projects pushed in the last `QUIET_DAYS` days.
+    pub active: bool = false
+    pub hide_archived: bool = false
+}
+
+/// What a row can be found by.
+@derive(Eq, Show, Default)
+pub struct Item {
+    pub repo: str = ""
+    pub name: str = ""
+    pub desc: str = ""
+    pub section: str = ""
+}
+
+/// Longer input is cut, so a query cannot make the page large or slow.
+priv const Q_MAX: u64 = 80u64
+
+pub fn parse_query(raw: str) -> Query {
+    let form = web.Form.from_urlencoded(raw)
+    let q = (form.get("q") ?? "").trim().clone()
+    if q.len() > Q_MAX { q = q[0u64..q.floor_char_boundary(Q_MAX)].clone() }
+    let wanted = form.get("sort") ?? ""
+    let sort: Sort = match wanted {
+        "stars" => .Stars,
+        "active" => .Active,
+        "new" => .New,
+        _ => .Ours,
+    }
+    let active = (form.get("active") ?? "") == "1"
+    let hide_archived = (form.get("archived") ?? "") == "0"
+    Query { q, sort, active, hide_archived }
+}
+
+/// The parameters that differ from the default, in a fixed order.
+priv fn params(q: Query) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    if !q.q.is_empty() { out.push(("q", q.q.clone())) }
+    if q.sort != .Ours { out.push(("sort", sort_value(q.sort))) }
+    if q.active { out.push(("active", "1")) }
+    if q.hide_archived { out.push(("archived", "0")) }
+    out
+}
+
+/// The address of the home page showing `q`.
+pub fn query_href(q: Query) -> str {
+    let list = params(q)
+    if list.is_empty() { return "/" }
+    let pairs: Vec<str> = []
+    for i in 0..list.len() {
+        let (name, value) = list[i]
+        pairs.push("${name}=${escape(value)}")
+    }
+    "/?${std.text.join(pairs, "&")}"
+}
+
+/// Form encoding of one value. `web.Form.to_urlencoded` copies values as they are, so a word
+/// with `&` in it would start a new parameter.
+priv fn escape(value: str) -> str {
+    let hex = "0123456789ABCDEF"
+    let out = std.bytes.Bytes.new()
+    for i in 0..value.len() {
+        let b = value.byte(i)
+        let plain = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '.' || b == '~'
+        if plain {
+            out.push_byte(b)
+        } else if b == ' ' {
+            out.push_byte('+')
+        } else {
+            out.push_byte('%')
+            out.push_byte(hex.byte((b >> 4u8).to_u64()))
+            out.push_byte(hex.byte((b & 15u8).to_u64()))
+        }
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// Anything but the default view is one flat list, without the section headings.
+pub fn is_flat(q: Query) -> bool { !params(q).is_empty() }
+
+priv fn lower(s: str) -> str {
+    let out = ""
+    for c in s.chars() {
+        out.push_char(std.text.lower_char(c))
+    }
+    out
+}
+
+priv fn has_words(item: Item, words: [str]) -> bool {
+    let text = lower("${item.name}\n${item.repo}\n${item.desc}\n${item.section}")
+    for i in 0..words.len() {
+        if !text.contains(words[i]) { return false }
+    }
+    true
+}
+
+/// What a sorted list is ordered by; larger comes first. `.None` goes last.
+priv fn rank(signal: Option<model.Signal>, sort: Sort) -> Option<i64> {
+    let .Some(s) = signal else { return .None }
+    match sort {
+        .Ours => .None,
+        .Stars => .Some(s.stars.to_i64()),
+        .Active => day_number(s.pushed),
+        .New => day_number(s.created),
+    }
+}
+
+/// The indices of the items that pass the query, in the order to show them. Ties, and items
+/// without a number, keep the order of the list.
+pub fn pick(items: [Item], signals: model.Signals, q: Query, today: i64) -> Vec<u64> {
+    let words = lower(q.q).split(" ")
+    let keys: Vec<(i64, u64)> = []
+    for i in 0..items.len() {
+        if !has_words(items[i], words) { continue }
+        let signal = signal_of(signals, items[i].repo)
+        if q.hide_archived && signal is .Some(s) && s.archived { continue }
+        if q.active {
+            // Unknown is not counted as active.
+            let .Some(s) = signal else { continue }
+            let .Some(day) = day_number(s.pushed) else { continue }
+            if today - day > QUIET_DAYS { continue }
+        }
+        let key = if rank(signal, q.sort) is .Some(n) { 0i64 - n } else { std.i64.MAX }
+        keys.push((key, i))
+    }
+    keys.sort()
+    let out: Vec<u64> = []
+    for i in 0..keys.len() {
+        let (_, index) = keys[i]
+        out.push(index)
+    }
+    out
+}
+
+priv fn hidden_field(name: str, value: str, mut v: web.View<web.Empty>) {
+    v.el("input") { v =>
+        v.attr("type", "hidden")
+        v.attr("name", name)
+        v.attr("value", value)
+    }
+}
+
+priv fn search_form(q: Query, mut v: web.View<web.Empty>) {
+    v.el("form", class: "find", role: "search") { v =>
+        v.attr("action", "/")
+        v.attr("method", "get")
+        v.label { v =>
+            v.attr("for", "q")
+            v.text("Search projects")
+        }
+        v.div(class: "find-field") { v =>
+            v.el("input", id: "q") { v =>
+                v.attr("type", "search")
+                v.attr("name", "q")
+                v.attr("value", q.q.clone())
+                v.attr("accesskey", "/")
+                v.attr("autocomplete", "off")
+            }
+            v.el("button") { v =>
+                v.attr("type", "submit")
+                v.text("Search")
+            }
+        }
+        // Searching keeps the sort and the filters.
+        let list = params(q)
+        for i in 0..list.len() {
+            let (name, value) = list[i]
+            if name != "q" { hidden_field(name, value, mut v) }
+        }
+    }
+}
+
+priv fn control(label: str, to: Query, on: bool, mut v: web.View<web.Empty>) {
+    v.link(query_href(to)) { v =>
+        if on { v.attr("aria-current", "true") }
+        v.text(label)
+    }
+}
+
+priv fn sort_control(label: str, sort: Sort, q: Query, mut v: web.View<web.Empty>) {
+    control(label, Query { q: q.q.clone(), sort, active: q.active, hide_archived: q.hide_archived }, q.sort == sort, mut v)
+}
+
+priv fn controls(q: Query, mut v: web.View<web.Empty>) {
+    v.p(class: "find-controls") { v =>
+        v.span { v => v.text("Sort by") }
+        sort_control("our order", .Ours, q, mut v)
+        sort_control("stars", .Stars, q, mut v)
+        sort_control("last push", .Active, q, mut v)
+        sort_control("age, newest first", .New, q, mut v)
+    }
+    v.p(class: "find-controls") { v =>
+        v.span { v => v.text("Show only") }
+        control("pushed in the last year", Query { q: q.q.clone(), sort: q.sort, active: !q.active, hide_archived: q.hide_archived }, q.active, mut v)
+        control("not archived", Query { q: q.q.clone(), sort: q.sort, active: q.active, hide_archived: !q.hide_archived }, q.hide_archived, mut v)
+    }
+}
+
+/// Without signals there is nothing to sort or filter by, so only the search is drawn.
+pub fn find_controls(q: Query, has_signals: bool, shown: u64, total: u64, mut v: web.View<web.Empty>) {
+    search_form(q, mut v)
+    if has_signals { controls(q, mut v) }
+    if !is_flat(q) { return }
+    v.p(class: "find-count", role: "status") { v => v.text("${shown} of ${total}") }
+    if shown == 0u64 { empty_state(q, mut v) }
+}
+
+priv fn empty_state(q: Query, mut v: web.View<web.Empty>) {
+    let advice = if !q.q.is_empty() && (q.active || q.hide_archived) {
+        "Try fewer words or turn a filter off, or"
+    } else if !q.q.is_empty() {
+        "Try fewer or shorter words, or"
+    } else {
+        "Turn a filter off, or"
+    }
+    v.p(class: "find-empty") { v =>
+        v.text("Nothing matches. ${advice} ")
+        v.link("/") { v => v.text("show every project") }
+        v.text(".")
+    }
+}

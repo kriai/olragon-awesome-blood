@@ -1,0 +1,86 @@
+namespace ui
+
+priv fn items() -> Vec<Item> {
+    [
+        Item { repo: "a/server", name: "server", desc: "An HTTP server", section: "Web" },
+        Item { repo: "b/game", name: "Game", desc: "A small game", section: "Games" },
+        Item { repo: "c/old", name: "old", desc: "An old HTTP client", section: "Web" },
+        Item { repo: "d/unknown", name: "unknown", desc: "Never read", section: "Web" },
+    ]
+}
+
+priv fn signals() -> model.Signals {
+    model.Signals {
+        repos: [
+            model.Signal { repo: "a/server", stars: 5u64, pushed: "2026-12-01", created: "2025-01-01" },
+            model.Signal { repo: "b/game", stars: 50u64, pushed: "2026-12-20", created: "2026-06-01" },
+            model.Signal { repo: "c/old", stars: 500u64, pushed: "2024-01-01", created: "2023-01-01", archived: true },
+        ],
+    }
+}
+
+priv fn picked(raw: str) -> str {
+    let today = day_number("2026-12-30") ?? 0i64
+    let got = pick(items(), signals(), parse_query(raw), today)
+    let out: Vec<str> = []
+    for i in 0..got.len() {
+        out.push(items()[got[i]].name.clone())
+    }
+    std.text.join(out, " ")
+}
+
+test "words match name, repository, description and section, all of them, in any case" {
+    assert picked("") == "server Game old unknown"
+    assert picked("q=http") == "server old"
+    assert picked("q=HTTP+web+client") == "old"
+    assert picked("q=games") == "Game"
+    assert picked("q=b%2Fgame") == "Game"
+    assert picked("q=nothing") == ""
+}
+
+test "sorts put the largest first and the unknown last" {
+    assert picked("sort=stars") == "old Game server unknown"
+    assert picked("sort=active") == "Game server old unknown"
+    assert picked("sort=new") == "Game server old unknown"
+    assert picked("sort=sideways") == "server Game old unknown"
+}
+
+test "filters" {
+    assert picked("active=1") == "server Game"
+    assert picked("archived=0") == "server Game unknown"
+    assert picked("q=web&archived=0&sort=stars") == "server unknown"
+}
+
+test "the address keeps what differs from the default" {
+    assert query_href(parse_query("")) == "/"
+    assert query_href(parse_query("sort=ours&archived=1&active=0")) == "/"
+    assert query_href(parse_query("archived=0&q=a+b&sort=stars&active=1")) == "/?q=a+b&sort=stars&active=1&archived=0"
+    let odd = parse_query("q=a%26b%3Dc%23+%C4%91")
+    assert odd.q == "a&b=c# đ"
+    assert parse_query(query_href(odd)[2u64..query_href(odd).len()]) == odd
+    assert !is_flat(parse_query("q=+++"))
+    assert is_flat(parse_query("sort=new"))
+    assert parse_query("q=${"x".repeat(200u64)}").q.len() == 80u64
+}
+
+priv fn drawn(raw: str, has_signals: bool, shown: u64) -> str {
+    web.render_html { v => find_controls(parse_query(raw), has_signals, shown, 4u64, mut v) }
+}
+
+test "the form keeps the sort and filters, and nothing typed becomes markup" {
+    let html = drawn("q=%3Cb%3E&sort=stars&active=1", true, 2u64)
+    assert html.contains("role=\"search\"")
+    assert html.contains("accesskey=\"/\"")
+    assert html.contains("name=\"sort\" value=\"stars\"")
+    assert html.contains("name=\"active\" value=\"1\"")
+    assert !html.contains("<b>")
+    assert html.contains("2 of 4")
+    assert !html.contains("Nothing matches")
+}
+
+test "no signals means no sort and no filter, and an empty result says what to do" {
+    let html = drawn("q=zzz", false, 0u64)
+    assert !html.contains("Sort by")
+    assert html.contains("Nothing matches. Try fewer or shorter words")
+    assert !drawn("", true, 4u64).contains("of 4")
+}

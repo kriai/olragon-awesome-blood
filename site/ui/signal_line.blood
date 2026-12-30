@@ -1,0 +1,89 @@
+/// The line under a row's description: what GitHub last said about the repository.
+namespace ui
+
+/// A repository is quiet when its last push is older than this many days.
+pub const QUIET_DAYS: i64 = 365i64
+
+/// What a row says besides its description. An empty line draws nothing.
+@derive(Eq, Show, Default)
+pub struct Note {
+    pub line: str = ""
+    /// Archived, or quiet for more than a year: the row is drawn dimmer.
+    pub quiet: bool = false
+}
+
+/// Days since 1970-01-01 of a "YYYY-MM-DD" day; `.None` when unknown.
+pub fn day_number(day: str) -> Option<i64> {
+    if day.is_empty() { return .None }
+    let parsed: Result<i64, std.Malformed> = try { std.time.days_from_civil(std.time.parse_date(day)?) }
+    if parsed is .Ok(n) { return .Some(n) }
+    .None
+}
+
+/// The signal of `repo`; a path entry shares the signal of its repository.
+pub fn signal_of(signals: model.Signals, repo: str) -> Option<model.Signal> {
+    for i in 0..signals.repos.len() {
+        if signals.repos[i].repo == repo { return .Some(signals.repos[i].clone()) }
+    }
+    .None
+}
+
+priv fn star_count(n: u64) -> str {
+    if n == 1u64 { return "1 star" }
+    if n < 1000u64 { return "${n} stars" }
+    if n >= 10000u64 { return "${n / 1000u64}k stars" }
+    let tenth = n % 1000u64 / 100u64
+    if tenth == 0u64 { "${n / 1000u64}k stars" } else { "${n / 1000u64}.${tenth}k stars" }
+}
+
+priv fn ago(days: i64) -> str {
+    if days <= 0i64 { return "today" }
+    if days == 1i64 { return "yesterday" }
+    if days < 30i64 { return "${days} days ago" }
+    if days < 60i64 { return "1 month ago" }
+    let months = days / 30i64
+    if months < 12i64 { "${months} months ago" } else { "1 year ago" }
+}
+
+priv fn month_name(month: u64) -> str {
+    let names: Vec<str> = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    if month == 0u64 || month > 12u64 { return "" }
+    names[month - 1u64].clone()
+}
+
+priv fn blood_share(permille: u64) -> str {
+    if permille < 10u64 { return "under 1% Blood" }
+    "${(permille + 5u64) / 10u64}% Blood"
+}
+
+/// `section` leads the line when the list is flat and the heading is gone; empty otherwise.
+pub fn note(signal: Option<model.Signal>, section: str, today: i64) -> Note {
+    let parts: Vec<str> = []
+    if !section.is_empty() { parts.push(section.clone()) }
+    let quiet = false
+    if signal is .Some(s) {
+        if s.archived {
+            parts.push("archived")
+            quiet = true
+        }
+        parts.push(star_count(s.stars))
+        if day_number(s.pushed) is .Some(day) {
+            if today - day > QUIET_DAYS {
+                quiet = true
+                let date = std.time.civil_from_days(day)
+                if !s.archived { parts.push("quiet since ${month_name(date.month.to_u64())} ${date.year}") }
+            } else if !s.archived {
+                parts.push("pushed ${ago(today - day)}")
+            }
+        }
+        if !s.license.is_empty() { parts.push(s.license.clone()) }
+        // A share of 0 cannot be told from a tree that was not read, so it is left out.
+        if s.blood_permille > 0u64 { parts.push(blood_share(s.blood_permille)) }
+    }
+    Note { line: std.text.join(parts, ", "), quiet }
+}
+
+pub fn signal_line(n: Note, mut v: web.View<web.Empty>) {
+    if n.line.is_empty() { return }
+    v.p(class: "entry-signal") { v => v.text(n.line.clone()) }
+}
