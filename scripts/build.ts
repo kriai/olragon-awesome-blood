@@ -26,6 +26,8 @@ function render(): string {
   const out = [
     "# Awesome Blood",
     "",
+    "[Site](https://awesome-blood.olragon.com)",
+    "",
     "> A curated list of projects for and in [Blood](https://blood-lang.org), the language from [Anomaly](https://github.com/anomalyco).",
     "",
     `Each entry links its name to the website (or the repo), then <img src="assets/globe.svg" width="12" height="12" alt="Website"> the website and <img src="assets/github.svg" width="12" height="12" alt="GitHub"> the repo.`,
