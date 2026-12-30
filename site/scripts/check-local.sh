@@ -15,6 +15,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [ -z "${BASE:-}" ]; then
+  bun scripts/changes.ts >/dev/null
   BASE="http://127.0.0.1:$PORT"
   if curl -s -o /dev/null -m 1 "$BASE/healthz"; then
     echo "port $PORT is already in use" >&2
@@ -99,3 +100,11 @@ if [ -n "$thumb" ]; then
 else
   echo "ok media: none in this folder, unsafe names refused"
 fi
+
+curl -s "$BASE/changes" | grep -q '>Added<' || fail "/changes has no history"
+curl -s "$BASE/feed.xml" | python3 -I -c 'import sys,xml.dom.minidom as m; d=m.parseString(sys.stdin.buffer.read()); n=len(d.getElementsByTagName("entry")); assert n; print("ok /feed.xml,", n, "day(s)")' || fail "/feed.xml"
+curl -s "$BASE/index.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); n=len(d["entries"]); assert n == len(json.load(open("../data/entries.json"))["entries"]) and "checked" in d; assert len({e["url"] for e in d["entries"]}) == n; print("ok /index.json,", n, "entries with distinct row ids")' || fail "/index.json"
+curl -s "$BASE/llms.txt" | grep -q 'https://awesome-blood.olragon.com/index.json' || fail "/llms.txt"
+grep -q 'type="application/atom+xml"' "$TMP/home.html" || fail "/ does not name the feed"
+curl -s "$BASE/sitemap.xml" | grep -q '/changes</loc>' || fail "/changes not in the sitemap"
+echo "ok /changes, /llms.txt, feed link"

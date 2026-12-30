@@ -47,7 +47,7 @@ priv fn entry_item(e: catalog.Entry, icons: Icons, media: manifest.Media, mut v:
     let slug = manifest.slug(media.key)
     let slides = slides_of(media)
     v.li(class: "entry") { v =>
-        v.attr("id", "e-${slug}")
+        v.attr("id", feeds.anchor(e))
         thumb(media, slides, name, slug, mut v)
         v.div(class: "entry-body") { v =>
             entry_head(e, icons, name, mut v)
@@ -71,6 +71,7 @@ priv fn entry_head(e: catalog.Entry, icons: Icons, name: str, mut v: web.View<we
         if !e.x.is_empty() {
             icon_link(e.x, "Post about ${name} on X", icons.x, mut v)
         }
+        anchor_link(e, mut v)
     }
 }
 

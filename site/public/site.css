@@ -238,3 +238,17 @@ button.thumb:hover { border-color: var(--arterial); }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .diagram .beat-x, .diagram .beat-y { display: none; }
 }
+
+/* unit C: checked line, row anchors, /changes */
+.checked { color: var(--dim); font-size: 14px; margin-top: 4px; }
+.entry { scroll-margin-top: 16px; }
+.entry:target::after { transform: none; }
+.anchor { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; font-family: var(--mono); text-decoration: none; color: transparent; }
+.entry:hover .anchor, .entry:focus-within .anchor, .anchor:focus-visible { color: var(--dim); }
+.anchor:hover { color: var(--arterial); }
+.entry:hover .anchor:hover { color: var(--arterial); }
+@media (hover: none) { .anchor { color: var(--dim); } }
+.changes h3 { margin-top: 20px; }
+.changed li { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--venous); }
+.changed .name { font-size: 16px; }
+.repo { font-family: var(--mono); font-size: 14px; color: var(--dim); overflow-wrap: anywhere; }

@@ -12,6 +12,10 @@ priv const R_ASSET: u32 = 107u32
 priv const R_FAVICON: u32 = 108u32
 priv const R_HOW: u32 = 109u32
 priv const R_MEDIA: u32 = 110u32
+priv const R_CHANGES: u32 = 111u32
+priv const R_FEED: u32 = 112u32
+priv const R_INDEX: u32 = 113u32
+priv const R_LLMS: u32 = 114u32
 
 /// Scripts: this site, the WebAssembly islands and the two analytics services.
 priv const CSP: str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.googletagmanager.com https://analytics.vapp.vn; connect-src 'self' https://analytics.vapp.vn https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.vappcdn.com; font-src 'self' https://fonts.vappcdn.com https://*.vappcdn.com; img-src 'self' data: https:; media-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -40,7 +44,7 @@ priv fn how_response() -> str needs { Site, Figures, Listing } {
 priv fn robots() -> str { "User-agent: *\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml\n" }
 
 priv fn sitemap() -> str {
-    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>${ORIGIN}/</loc></url><url><loc>${ORIGIN}/vitals</loc></url><url><loc>${ORIGIN}/how</loc></url></urlset>\n"
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>${ORIGIN}/</loc></url><url><loc>${ORIGIN}/vitals</loc></url><url><loc>${ORIGIN}/how</loc></url><url><loc>${ORIGIN}/changes</loc></url></urlset>\n"
 }
 
 priv fn not_found(req: http.Request) -> http.Response needs { Site } {
@@ -80,7 +84,7 @@ priv fn media_file(req: http.Request) -> http.Response needs { Site, std.sys.Fs 
 }
 
 pub layer Routes: http.Exchange needs {
-    Site, History, Figures, Listing, visitors.Visitors, http.SseHub, std.sys.Fs
+    Site, History, Figures, Listing, FeedData, visitors.Visitors, http.SseHub, std.sys.Fs, std.sys.Clock
 } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add(.Get, "/", R_HOME)?
@@ -94,6 +98,10 @@ pub layer Routes: http.Exchange needs {
         b.add(.Get, "/favicon.ico", R_FAVICON)?
         b.add(.Get, "/assets/{version}/{name}", R_ASSET)?
         b.add(.Get, "/media/{dir}/{name}", R_MEDIA)?
+        b.add(.Get, "/changes", R_CHANGES)?
+        b.add(.Get, "/feed.xml", R_FEED)?
+        b.add(.Get, "/index.json", R_INDEX)?
+        b.add(.Get, "/llms.txt", R_LLMS)?
     }
 
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
@@ -122,6 +130,10 @@ pub layer Routes: http.Exchange needs {
         if id == R_FAVICON { return .Reply(http.Response.no_content()) }
         if id == R_MEDIA { return .Reply(media_file(req)) }
         if id == R_ASSET { return .Reply(asset(req)) }
+        if id == R_CHANGES { return .Reply(html(req, 200u16, changes_page())) }
+        if id == R_FEED { return .Reply(plain(feeds.atom(FeedData.read(), ORIGIN), "application/atom+xml; charset=utf-8", "public, max-age=3600")) }
+        if id == R_INDEX { return .Reply(plain(feeds.index_json(FeedData.read(), ORIGIN), "application/json; charset=utf-8", "public, max-age=3600")) }
+        if id == R_LLMS { return .Reply(plain(feeds.llms_txt(FeedData.read(), ORIGIN, README_URL), "text/plain; charset=utf-8", "public, max-age=3600")) }
         .Reply(not_found(req))
     }
 }

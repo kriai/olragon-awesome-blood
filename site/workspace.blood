@@ -6,6 +6,7 @@ Workspace {
         "catalog",
         "manifest",
         "media",
+        "feeds",
         "ui",
         "wasm",
         "vitals",

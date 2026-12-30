@@ -179,7 +179,7 @@ priv fn viewer(e: catalog.Entry, slides: [Frame], name: str, slug: str, mut v: w
                 v.attr("commandfor", "v-${slug}")
                 v.text("Close")
             }
-            v.link("#e-${slug}", class: "close-link") { v => v.text("Close") }
+            v.link("#${feeds.anchor(e)}", class: "close-link") { v => v.text("Close") }
         }
         v.span(class: "picks") { v =>
             for i in 0..n { pick(slug, i, n, mut v) }

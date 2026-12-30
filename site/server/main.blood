@@ -62,7 +62,7 @@ priv fn load(root: str, assets: str, media: str) -> Loaded needs { std.sys.Fs } 
 
 /// Serves until killed. The vitals and visitors layers are chosen by the caller.
 priv fn serve(listen: Listen, warmup: u64, api: Option<visitors.Api>) -> () needs {
-    Site, Listing, vitals.Vitals, visitors.Visitors, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.TlsRoots, std.tasks.Tasks
+    Site, Listing, FeedData, vitals.Vitals, visitors.Visitors, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.TlsRoots, std.tasks.Tasks
 } fails { std.sys.IoError, http.RouteConflict } {
     let start: std.sync.Mutex<model.Snapshot> = std.sync.Mutex.new(model.Snapshot {})
     provide {
@@ -103,7 +103,7 @@ priv fn serve(listen: Listen, warmup: u64, api: Option<visitors.Api>) -> () need
 }
 
 priv fn serve_vitals(args: Args, listen: Listen, api: Option<visitors.Api>) -> () needs {
-    Site, Listing, visitors.Visitors, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Process, std.sys.TlsRoots, std.tasks.Tasks
+    Site, Listing, FeedData, visitors.Visitors, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Process, std.sys.TlsRoots, std.tasks.Tasks
 } fails { std.sys.IoError, http.RouteConflict } {
     if args.vitals == "fixture" {
         let step = std.sync.Atomic.new<u64>(0u64)
@@ -145,7 +145,7 @@ priv fn run(args: Args, listen: Listen, source: Source) -> () needs {
     let Loaded { settings, list, icons } = load(args.root, args.assets, args.media_dir)?
     let drawn: std.sync.Mutex<Drawn> = std.sync.Mutex.new(Drawn {})
     let media_dir = settings.media_dir.clone()
-    provide { Site.Fixed(settings), Listing.Cached(list, icons, media_dir, drawn) } {
+    provide { Site.Fixed(settings), Listing.Cached(list, icons, media_dir, drawn), FeedData.Files(args.root.clone()) } {
         Listing.refresh()
         let api = source.api.clone()
         if source.kind == "fixture" {
