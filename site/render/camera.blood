@@ -78,6 +78,7 @@ pub fn Camera.of(model: scene.Model, flow: scene.Flow, view: scene.View, tall: f
     let size = sub(b.hi, b.lo)
     let radius = std.f32.max(1.0, std.f32.sqrt(dot(size, size)) * 0.5)
     let middle: [f32; 3] = [(b.lo[0u64] + b.hi[0u64]) * 0.5, (b.lo[1u64] + b.hi[1u64]) * 0.5, (b.lo[2u64] + b.hi[2u64]) * 0.5]
+    if view.focus { middle = [view.fx, view.fy, view.fz] }
     let pitch = std.f32.clamp(view.pitch, -MAX_PITCH, MAX_PITCH)
     let sy = std.f32.sin(view.yaw)
     let cy = std.f32.cos(view.yaw)

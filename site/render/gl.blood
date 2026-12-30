@@ -22,12 +22,15 @@ layout(location=0) in vec3 a_pos;
 layout(location=1) in vec3 a_nrm;
 uniform mat4 u_mvp;
 uniform vec3 u_eye;
+uniform vec3 u_mid;
+uniform float u_k;
 out vec3 v_nrm;
 out vec3 v_to_eye;
 void main() {
   v_nrm = a_nrm;
-  v_to_eye = u_eye - a_pos;
-  gl_Position = u_mvp * vec4(a_pos, 1.0);
+  vec3 p = u_mid + (a_pos - u_mid) * u_k;
+  v_to_eye = u_eye - p;
+  gl_Position = u_mvp * vec4(p, 1.0);
 }"#
 
 priv const MESH_FS: str = r#"#version 300 es
@@ -218,6 +221,13 @@ pub fn frame(
         let m = model.meshes[i]
         let color = rgb_vec(m.rgb)
         g.uniform_3f("u_color", color[0u64], color[1u64], color[2u64])
+        g.uniform_3f(
+            "u_mid",
+            (m.bbox_min[0u64] + m.bbox_max[0u64]) * 0.5,
+            (m.bbox_min[1u64] + m.bbox_max[1u64]) * 0.5,
+            (m.bbox_min[2u64] + m.bbox_max[2u64]) * 0.5,
+        )
+        g.uniform_1f("u_k", model.scale_of(view, m.layer))
         g.uniform_1f("u_alpha", xray_of(model, m.layer).alpha)
         bind(mut g, FIRST_MESH_BUFFER + i.to_u32())
         g.draw_arrays(web.GPU_TRIANGLES, 0u32, m.idx.len().to_u32())

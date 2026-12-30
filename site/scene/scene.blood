@@ -37,6 +37,8 @@ pub struct Model {
 /// What is looked at. `yaw` turns around the up axis and `pitch` tilts (both radians, positive pitch
 /// looks down), `dist` is the camera's distance in model radii (3 shows the whole model), `w` and
 /// `h` are the output in pixels (ASCII: in characters), and bit `n` of `layers_on` shows layer `n`.
+/// With `focus` the camera turns about (`fx`, `fy`, `fz`) instead of the middle of the model, and
+/// `beat` sizes the heart layer about each part's middle (1 is at rest).
 @derive(Copy, Eq, Show, std.Json, web.Wire)
 pub struct View {
     pub yaw: f32
@@ -47,11 +49,51 @@ pub struct View {
     pub layers_on: u32
     pub show_flow: bool
     pub show_cells: bool
+    pub focus: bool
+    pub fx: f32
+    pub fy: f32
+    pub fz: f32
+    pub beat: f32
+}
+
+/// How big the heart is at `phase` of its cycle: it contracts while the ventricles push (the first
+/// 35%), then is at rest.
+pub fn beat_scale(phase: f32) -> f32 {
+    if phase >= 0.35 { return 1.0 }
+    1.0 - 0.12 * std.f32.sin(phase / 0.35 * std.f32.PI)
+}
+
+/// How much a mesh of this layer is scaled about its middle under `view`.
+pub fn Model.scale_of(m: Model, view: View, layer: u8) -> f32 {
+    for l in m.layers {
+        if l.id == layer && l.name == "heart" { return view.beat }
+    }
+    1.0
+}
+
+/// The middle of the named layer's box; `None` when the model has no such part.
+pub fn Model.layer_middle(m: Model, name: str) -> Option<[f32; 3]> {
+    let lo: [f32; 3] = [0.0, 0.0, 0.0]
+    let hi: [f32; 3] = [0.0, 0.0, 0.0]
+    let any = false
+    for l in m.layers {
+        if l.name != name { continue }
+        for mesh in m.meshes {
+            if mesh.layer != l.id { continue }
+            for k in 0..3u64 {
+                if !any || mesh.bbox_min[k] < lo[k] { lo[k] = mesh.bbox_min[k] }
+                if !any || mesh.bbox_max[k] > hi[k] { hi[k] = mesh.bbox_max[k] }
+            }
+            any = true
+        }
+    }
+    if !any { return .None }
+    .Some([(lo[0u64] + hi[0u64]) * 0.5, (lo[1u64] + hi[1u64]) * 0.5, (lo[2u64] + hi[2u64]) * 0.5])
 }
 
 /// The front of the whole body, every layer on.
 pub fn View.front(w: u32, h: u32) -> View {
-    View { yaw: 0.0, pitch: 0.0, dist: 3.0, w, h, layers_on: 4294967295u32, show_flow: true, show_cells: true }
+    View { yaw: 0.0, pitch: 0.0, dist: 3.0, w, h, layers_on: 4294967295u32, show_flow: true, show_cells: true, focus: false, fx: 0.0, fy: 0.0, fz: 0.0, beat: 1.0 }
 }
 
 pub fn View.shows(v: View, layer: u8) -> bool {

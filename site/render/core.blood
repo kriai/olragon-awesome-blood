@@ -58,8 +58,17 @@ priv fn front_faces(model: scene.Model, view: scene.View, cam: Camera, mut culle
         if !view.shows(m.layer) { continue }
         let points: Vec<[f32; 3]> = Vec.with_capacity<[f32; 3]>(m.vertex_count())
         let spots: Vec<Spot> = Vec.with_capacity<Spot>(m.vertex_count())
+        let k = model.scale_of(view, m.layer)
+        let mid: [f32; 3] = [
+            (m.bbox_min[0u64] + m.bbox_max[0u64]) * 0.5,
+            (m.bbox_min[1u64] + m.bbox_max[1u64]) * 0.5,
+            (m.bbox_min[2u64] + m.bbox_max[2u64]) * 0.5,
+        ]
         for i in 0..m.vertex_count() {
             let p = m.point(i)
+            if k != 1.0 {
+                for a in 0..3u64 { p[a] = mid[a] + (p[a] - mid[a]) * k }
+            }
             spots.push(cam.project(p))
             points.push(p)
         }
