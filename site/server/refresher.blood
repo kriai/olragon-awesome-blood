@@ -1,0 +1,24 @@
+/// The task that keeps the visitor totals current, beside the server.
+namespace awesome_blood.server
+
+priv const REFRESH: std.time.Duration = std.time.seconds(30)
+
+/// Fetches now and every 30 seconds until cancelled, and sends good numbers to open pages.
+priv fn refresh_loop(api: visitors.Api) -> () needs { http.Client, visitors.Visitors, http.SseHub, std.tasks.Tasks, std.sys.Stdio } {
+    let failing = false
+    loop {
+        if visitors.refresh(api) is .Some(why) {
+            // One line when it starts failing, not one every 30 seconds.
+            if !failing { std.sys.Stdio.eprintln("awesome-blood: visitors not refreshed: ${why}") }
+            failing = true
+        } else {
+            failing = false
+            if visitors.Visitors.stats() is .Some(visits) {
+                let _ = http.SseHub.publish(TOPIC, .{ event: ui.EVENT_VISITS, data: std.json.encode(visits) })
+            }
+        }
+        // Fails when the server has stopped and the task is cancelled.
+        let slept: Result<(), std.tasks.Cancelled> = try { std.tasks.sleep(REFRESH)? }
+        if slept is .Err(_) { break }
+    }
+}

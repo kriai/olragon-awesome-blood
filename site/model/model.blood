@@ -41,11 +41,40 @@ pub struct Point {
     pub tx_bps: u64 = 0u64
 }
 
+/// A name and how often it was seen.
+@derive(Eq, Show, Default, std.Json, web.Wire)
+pub struct Row {
+    pub name: str = ""
+    pub views: u64 = 0u64
+}
+
+/// Who visited, as totals. Nothing here identifies a person.
+@derive(Eq, Show, Default, std.Json, web.Wire)
+pub struct Visits {
+    /// Page views in the last five minutes.
+    pub recent: u64 = 0u64
+    pub today_views: u64 = 0u64
+    pub today_visitors: u64 = 0u64
+    pub week_views: u64 = 0u64
+    pub week_visitors: u64 = 0u64
+    pub month_views: u64 = 0u64
+    pub month_visitors: u64 = 0u64
+    /// Views per day, oldest first; the last is today.
+    pub days: Vec<u64> = []
+    pub pages: Vec<Row> = []
+    pub referrers: Vec<Row> = []
+    /// Percent of visits that came directly, shown when there is no referrer.
+    pub direct_percent: u64 = 0u64
+    pub countries: Vec<Row> = []
+}
+
 /// The latest reading and the last `RING` points, oldest first.
 @derive(Eq, Show, Default, std.Json, web.Wire)
 pub struct Snapshot {
     pub now: Sample = Sample {}
     pub ring: Vec<Point> = []
+    /// `.None` until there is a source of numbers; the page then has no visitors section.
+    pub visits: Option<Visits> = .None
 }
 
 pub fn point_of(s: Sample) -> Point {

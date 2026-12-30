@@ -1,0 +1,114 @@
+/// The two replies of vApp Analytics, reduced to the totals the page shows. Provinces, devices
+/// and browsers are never read.
+namespace visitors
+
+pub const SITE: str = "awesome-blood"
+priv const TOP: u64 = 5u64
+
+@derive(std.Json)
+pub struct Series {
+    pub pv: Vec<u64>
+    pub visitors: Vec<u64>
+}
+
+@derive(std.Json)
+pub struct SiteReply {
+    pub series: Series
+    /// `[path, views, visitors]`
+    pub paths: Vec<Vec<std.json.Value>>
+    /// `[referrer, count]`
+    pub referrers: Vec<Vec<std.json.Value>>
+    /// `[ISO code, count]`
+    pub countries: Vec<Vec<std.json.Value>>
+    /// `[channel, count]`
+    pub channels: Vec<Vec<std.json.Value>>
+}
+
+@derive(std.Json)
+pub struct RecentReply {
+    /// `[site, time, kind, path, channel, province]`
+    pub events: Vec<Vec<std.json.Value>>
+}
+
+priv fn sum_last(values: [u64], days: u64) -> u64 {
+    let n = values.len()
+    let from = if n > days { n - days } else { 0u64 }
+    let total = 0u64
+    for i in from..n { total += values[i] }
+    total
+}
+
+priv fn text_is(value: std.json.Value, expected: str) -> bool {
+    std.json.encode(value) == "\"${expected}\""
+}
+
+/// Page views of this site among the recent events. There is no session id, so these are views,
+/// not people.
+pub fn recent_views(reply: RecentReply) -> u64 {
+    let n = 0u64
+    for i in 0..reply.events.len() {
+        if reply.events[i].len() < 3u64 { continue }
+        if text_is(reply.events[i][0u64], SITE) && text_is(reply.events[i][2u64], "p") { n += 1u64 }
+    }
+    n
+}
+
+/// The first `TOP` of rows that start with a name and a count. A row of another shape is skipped.
+priv fn top_rows(rows: [Vec<std.json.Value>]) -> Vec<model.Row> {
+    let out: Vec<model.Row> = []
+    for i in 0..rows.len() {
+        if out.len() == TOP { break }
+        if rows[i].len() < 2u64 { continue }
+        let name = std.json.Value.as_str(rows[i][0u64])
+        let views = std.json.Value.as_u64(rows[i][1u64])
+        if name is .Some(n) {
+            if views is .Some(count) { out.push(model.Row { name: n.clone(), views: count }) }
+        }
+    }
+    out
+}
+
+priv fn direct_percent(channels: [Vec<std.json.Value>]) -> u64 {
+    let direct = 0u64
+    let all = 0u64
+    for i in 0..channels.len() {
+        if channels[i].len() < 2u64 { continue }
+        let n = std.json.Value.as_u64(channels[i][1u64]) ?? 0u64
+        all += n
+        if text_is(channels[i][0u64], "Direct") { direct += n }
+    }
+    if all == 0u64 { 0u64 } else { direct * 100u64 / all }
+}
+
+/// The totals of a 30-day reply, with `recent` views.
+pub fn summarize(site: SiteReply, recent: u64) -> model.Visits {
+    let pv = site.series.pv.view_of()
+    let people = site.series.visitors.view_of()
+    let countries = top_rows(site.countries.view_of())
+    for i in 0..countries.len() {
+        let code = countries[i].name.clone()
+        countries[i].name = country_name(code)
+    }
+    model.Visits {
+        recent,
+        today_views: sum_last(pv, 1u64),
+        today_visitors: sum_last(people, 1u64),
+        week_views: sum_last(pv, 7u64),
+        week_visitors: sum_last(people, 7u64),
+        month_views: sum_last(pv, 30u64),
+        month_visitors: sum_last(people, 30u64),
+        days: site.series.pv.clone(),
+        pages: top_rows(site.paths.view_of()),
+        referrers: top_rows(site.referrers.view_of()),
+        direct_percent: direct_percent(site.channels.view_of()),
+        countries: move countries,
+    }
+}
+
+pub fn parse_site(text: str) -> SiteReply fails { std.json.Bad } {
+    std.json.decode<SiteReply>(text)?
+}
+
+pub fn parse_recent(text: str) -> RecentReply fails { std.json.Bad } {
+    std.json.decode<RecentReply>(text)?
+}

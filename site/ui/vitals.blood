@@ -155,4 +155,5 @@ pub fn draw_vitals(snap: model.Snapshot, mut v: web.View<Msg>) {
     disk_block(snap, mut v)
     network_block(snap, mut v)
     machine_block(snap.now, mut v)
+    if snap.visits is .Some(visits) { draw_visitors(visits, mut v) }
 }

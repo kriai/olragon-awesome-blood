@@ -1,52 +1,63 @@
+/// Where the page gets its visitor numbers.
 namespace visitors
 
-pub const DAYS: u64 = 30u64
-
-pub struct Row {
-    pub name: str
-    pub views: u64
-}
-
-pub struct Stats {
-    pub now: u64
-    pub today: u64
-    pub week: u64
-    pub month: u64
-    /// Visits per day, oldest first, `DAYS` long.
-    pub days: Vec<u64>
-    pub pages: Vec<Row>
-    pub referrers: Vec<Row>
-    pub countries: Vec<Row>
-}
-
-pub service Visitors default Visitors.None {
-    /// `.None` when there is no source; the page then has no visitors section.
-    fn stats() -> Option<Stats>
+pub shareable service Visitors default Visitors.None {
+    /// `.None` until there is a source that has answered once; the page then has no section.
+    fn stats() -> Option<model.Visits>
+    /// Keeps a new good reading.
+    fn store(visits: model.Visits)
 }
 
 pub layer Visitors.None: Visitors {
-    fn stats() -> Option<Stats> { .None }
+    fn stats() -> Option<model.Visits> { .None }
+    fn store(_visits: model.Visits) {}
 }
 
-priv fn row(name: str, views: u64) -> Row { Row { name: name.clone(), views } }
+/// Holds the last good reading, shared between the fetching task and the requests.
+pub layer Visitors.Cached(move last: std.sync.Mutex<Option<model.Visits>>): Visitors {
+    fn stats() -> Option<model.Visits> {
+        last.with { mut v => v.clone() }
+    }
+
+    fn store(visits: model.Visits) {
+        last.with { mut v => v = .Some(visits.clone()) }
+    }
+}
+
+priv fn row(name: str, views: u64) -> model.Row { model.Row { name: name.clone(), views } }
 
 /// Made-up but plausible numbers, to review the layout.
-pub layer Visitors.Fixture: Visitors {
-    fn stats() -> Option<Stats> {
-        let days: Vec<u64> = []
-        for i in 0..DAYS {
-            days.push(24u64 + (i * 37u64 % 19u64) + i / 2u64 + (if i % 7u64 > 4u64 { 0u64 } else { 9u64 }))
-        }
-        let month = 0u64
-        let week = 0u64
-        for i in 0..DAYS {
-            month += days[i]
-            if i >= DAYS - 7u64 { week += days[i] }
-        }
-        let today = days[DAYS - 1u64]
-        let pages: Vec<Row> = [row("/", 812u64), row("/vitals", 301u64), row("/?ref=blood-lang", 44u64), row("/live.json", 19u64), row("/sitemap.xml", 7u64)]
-        let referrers: Vec<Row> = [row("github.com", 388u64), row("blood-lang.org", 241u64), row("news.ycombinator.com", 127u64), row("google.com", 92u64), row("lobste.rs", 31u64)]
-        let countries: Vec<Row> = [row("United States", 402u64), row("Vietnam", 233u64), row("Germany", 118u64), row("Japan", 67u64), row("Brazil", 41u64)]
-        .Some(Stats { now: 2u64, today, week, month, days: move days, pages: move pages, referrers: move referrers, countries: move countries })
+pub fn fixture_visits() -> model.Visits {
+    let days: Vec<u64> = []
+    for i in 0..30u64 {
+        days.push(24u64 + (i * 37u64 % 19u64) + i / 2u64 + (if i % 7u64 > 4u64 { 0u64 } else { 9u64 }))
     }
+    let month = 0u64
+    let week = 0u64
+    for i in 0..30u64 {
+        month += days[i]
+        if i >= 23u64 { week += days[i] }
+    }
+    let pages: Vec<model.Row> = [row("/", 812u64), row("/vitals", 301u64), row("/?ref=blood-lang", 44u64), row("/live.json", 19u64), row("/sitemap.xml", 7u64)]
+    let referrers: Vec<model.Row> = [row("github.com", 388u64), row("blood-lang.org", 241u64), row("news.ycombinator.com", 127u64), row("google.com", 92u64), row("lobste.rs", 31u64)]
+    let countries: Vec<model.Row> = [row("United States", 402u64), row("Vietnam", 233u64), row("Germany", 118u64), row("Japan", 67u64), row("Brazil", 41u64)]
+    model.Visits {
+        recent: 3u64,
+        today_views: days[29u64],
+        today_visitors: days[29u64] * 3u64 / 5u64,
+        week_views: week,
+        week_visitors: week * 3u64 / 5u64,
+        month_views: month,
+        month_visitors: month * 3u64 / 5u64,
+        days: move days,
+        pages: move pages,
+        referrers: move referrers,
+        direct_percent: 40u64,
+        countries: move countries,
+    }
+}
+
+pub layer Visitors.Fixture: Visitors {
+    fn stats() -> Option<model.Visits> { .Some(fixture_visits()) }
+    fn store(_visits: model.Visits) {}
 }

@@ -1,7 +1,12 @@
-/// Who visited, from vApp Analytics. No source is configured yet, so the default is none.
+/// Who visited, from vApp Analytics: the reply shapes, the fetch, and where the last good
+/// numbers are kept.
 Package {
     name: "visitors"
     src: "."
-    caps: []
-    test_caps: []
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "model" }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
 }

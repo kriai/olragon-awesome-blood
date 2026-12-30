@@ -12,6 +12,6 @@ Package {
         Dep { name: "model" }
         Dep { name: "ui" }
         Dep { name: "vitals", caps: [.Fs, .Process] }
-        Dep { name: "visitors" }
+        Dep { name: "visitors", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
     ]
 }

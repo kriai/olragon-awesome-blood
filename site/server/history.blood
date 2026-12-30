@@ -28,3 +28,10 @@ pub layer Sampler: http.Ticker needs { vitals.Vitals, History, http.SseHub } {
         .Continue
     }
 }
+
+/// The vitals and the visitor totals together, as a page or a new stream gets them.
+pub fn current() -> model.Snapshot needs { History, visitors.Visitors } {
+    let snap = History.snapshot()
+    snap.visits = visitors.Visitors.stats()
+    snap
+}

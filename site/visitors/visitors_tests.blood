@@ -1,19 +1,87 @@
 namespace visitors
 
+priv fn sample_file(name: str) -> str needs { std.sys.Fs } {
+    std.sys.Fs.read_text("testdata/vapp/${name}.json") ?? ""
+}
+
 test "no source means no stats" {
     provide { Visitors.None } {
         assert Visitors.stats() is .None
     }
 }
 
-test "the fixture is consistent" {
-    provide { Visitors.Fixture } {
-        let got = Visitors.stats()
-        assert got is .Some(_)
-        if got is .Some(s) {
-            assert s.days.len() == DAYS
-            assert s.week < s.month
-            assert s.pages.len() == 5u64
+test "the recorded 30-day reply parses into totals" {
+    provide { std.sys.Host } {
+        let v = summarize(parse_site(sample_file("site-30d"))?, 0u64)
+        assert v.days.len() == 30u64
+        assert v.today_views == 1u64
+        assert v.week_views == 1u64
+        assert v.month_views == 1u64
+        assert v.month_visitors == 1u64
+        assert v.pages.len() == 1u64
+        assert v.pages[0u64].name == "/"
+        assert v.referrers.is_empty()
+        assert v.direct_percent == 100u64
+        assert v.countries[0u64].name == "Vietnam"
+    }
+}
+
+test "the recorded recent reply counts one page view" {
+    provide { std.sys.Host } {
+        assert recent_views(parse_recent(sample_file("recent-5m"))?) == 1u64
+    }
+}
+
+test "only this site's page views count" {
+    let reply = parse_recent(r#"{"now":1,"events":[["awesome-blood",1,"p","/","Direct","x"],["awesome-blood",2,"e","/","Direct","x"],["other",3,"p","/","Direct","x"],["awesome-blood",4,"p","/vitals","Direct",null]]}"#)?
+    assert recent_views(reply) == 2u64
+}
+
+test "seven and thirty days are the sums of the last buckets; top five only" {
+    let site = parse_site(r#"{"series":{"pv":[100,0,0,0,0,0,0,2,3],"visitors":[50,0,0,0,0,0,0,1,2]},"paths":[["/a",9,1],["/b",8,1],["/c",7,1],["/d",6,1],["/e",5,1],["/f",4,1]],"referrers":[["github.com",3]],"countries":[["DE",2],["??",1]],"channels":[["Direct",1],["Referral",3]]}"#)?
+    let v = summarize(site, 7u64)
+    assert v.recent == 7u64
+    assert v.today_views == 3u64
+    assert v.today_visitors == 2u64
+    assert v.week_views == 5u64
+    assert v.week_visitors == 3u64
+    assert v.month_views == 105u64
+    assert v.month_visitors == 53u64
+    assert v.pages.len() == 5u64
+    assert v.direct_percent == 25u64
+    assert v.countries[0u64].name == "Germany"
+    assert v.countries[1u64].name == "??"
+}
+
+priv fn stub_replies() needs { http.ClientStubCtrl, std.sys.Fs } {
+    http.ClientStubCtrl.on_get("/fleet/api/site/awesome-blood", 200, sample_file("site-30d"))
+    http.ClientStubCtrl.on_get("/fleet/api/recent", 200, sample_file("recent-5m"))
+}
+
+test "a failed fetch keeps the last good numbers; none before the first success" {
+    let api = Api { base: "https://analytics.example", key: "test" }
+    let empty: std.sync.Mutex<Option<model.Visits>> = std.sync.Mutex.new(.None)
+    provide { std.sys.Host, Visitors.Cached(move empty) } {
+        provide { http.Client.Stub(.empty()) } {
+            http.ClientStubCtrl.on_get("/fleet/api/site/awesome-blood", 500, "boom")
+            assert refresh(api) is .Some(_)
+            assert Visitors.stats() is .None
+        }
+        provide { http.Client.Stub(.empty()) } {
+            stub_replies()
+            assert refresh(api) is .None
+            let first = Visitors.stats()
+            assert first is .Some(_)
+        }
+        provide { http.Client.Stub(.empty()) } {
+            http.ClientStubCtrl.on_get("/fleet/api/site/awesome-blood", 404, r#"{"error":"unknown site"}"#)
+            assert refresh(api) is .Some(_)
+            let kept = Visitors.stats()
+            assert kept is .Some(_)
+            if kept is .Some(v) {
+                assert v.month_views == 1u64
+                assert v.recent == 1u64
+            }
         }
     }
 }

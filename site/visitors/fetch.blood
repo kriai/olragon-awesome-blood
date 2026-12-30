@@ -1,0 +1,44 @@
+/// Asks vApp Analytics. A failed fetch changes nothing, so the last good numbers stay.
+namespace visitors
+
+priv const MAX_REPLY_BYTES: u64 = 2097152u64
+priv const TIMEOUT_MS: u64 = 10000u64
+
+pub struct Api {
+    /// Scheme and host, without a trailing slash.
+    pub base: str
+    /// Read-only key. Never logged.
+    pub key: str
+}
+
+priv fn get(api: Api, path: str) -> str needs { http.Client } fails { http.ClientError, http.InvalidHeader } {
+    let req = http.ClientRequest.get("${api.base}${path}")
+        .with_bearer(api.key)?
+        .with_timeout(http.ClientTimeout { total_ms: TIMEOUT_MS })
+        .with_max_response_bytes(MAX_REPLY_BYTES)
+    let reply = http.Client.execute(req)?.filter_status_ok()?
+    std.text.from_utf8_lossy(reply.body.view_of())
+}
+
+/// One reading of both endpoints.
+pub fn fetch(api: Api) -> model.Visits needs { http.Client } fails { http.ClientError, http.InvalidHeader, std.json.Bad } {
+    let site = parse_site(get(api, "/fleet/api/site/${SITE}?range=30d")?)?
+    let recent = parse_recent(get(api, "/fleet/api/recent?minutes=5")?)?
+    summarize(site, recent_views(recent))
+}
+
+/// Fetches and keeps the result. Answers why not when it failed, without the key or the URL.
+pub fn refresh(api: Api) -> Option<str> needs { http.Client, Visitors } {
+    try {
+        Visitors.store(fetch(api)?)
+        .None
+    } catch {
+        http.ClientError.Response { .. } => .Some("the service refused the request"),
+        http.ClientError.Request { .. } => .Some("the service did not answer"),
+        http.InvalidHeader.EmptyName
+        | http.InvalidHeader.BadNameByte { .. }
+        | http.InvalidHeader.BadValueByte { .. }
+        | http.InvalidHeader.EmptyBearerToken => .Some("the key is not a valid header value"),
+        std.json.Bad { .. } => .Some("the reply has an unexpected shape"),
+    }
+}

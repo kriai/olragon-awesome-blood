@@ -7,6 +7,8 @@ pub const EVENTS_URL: str = "/events"
 pub const EVENT_RING: str = "ring"
 /// The frame sent every second: one reading.
 pub const EVENT_SAMPLE: str = "sample"
+/// The frame sent after each good fetch of the visitor totals.
+pub const EVENT_VISITS: str = "visits"
 
 pub enum Msg {
     Sse(web.net.EventEv),
@@ -32,13 +34,22 @@ priv fn on(mut s: model.Snapshot, move msg: Msg, mut cmds: web.Cmds<Msg>) {
                     }
                 }
             }
+            if ev is .Event { name, data, .. } {
+                if name == EVENT_VISITS {
+                    let got: Result<model.Visits, std.json.Bad> = try { std.json.decode<model.Visits>(data)? }
+                    if got is .Ok(visits) {
+                        s.visits = .Some(visits.clone())
+                        return
+                    }
+                }
+            }
             cmds.skip_draw()
         }
     }
 }
 
 priv fn listen(mut v: web.View<Msg>) {
-    let names: Vec<str> = [EVENT_RING, EVENT_SAMPLE]
+    let names: Vec<str> = [EVENT_RING, EVENT_SAMPLE, EVENT_VISITS]
     web.net.events(mut v, "vitals", EVENTS_URL, .{ events: move names }) { move ev => .Sse(move ev) }
 }
 

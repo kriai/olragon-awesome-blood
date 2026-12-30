@@ -102,27 +102,25 @@ pub fn home_page(snap: model.Snapshot) -> str needs { Site } {
     document(version, meta) { v => home_body(snap, wasm, count, list, mut v) }
 }
 
-priv fn vitals_body(snap: model.Snapshot, wasm: str, stats: Option<visitors.Stats>, mut v: web.View<web.Empty>) {
+priv fn vitals_body(snap: model.Snapshot, wasm: str, mut v: web.View<web.Empty>) {
     v.main_el(class: "vitals") { v =>
         v.p(class: "back") { v => v.link("/") { v => v.text("Awesome Blood") } }
         v.h1 { v => v.text("VITALS") }
         v.p(class: "lead") { v => v.text("The machine serving this site, read every second.") }
         v.island(web.Part.with(ui.vitals_part(), snap.clone()), src: wasm)
-        if stats is .Some(s) { visitors_block(s, mut v) }
     }
     footer(mut v)
 }
 
-pub fn vitals_page(snap: model.Snapshot) -> str needs { Site, visitors.Visitors } {
+pub fn vitals_page(snap: model.Snapshot) -> str needs { Site } {
     let version = Site.version()
     let wasm = asset_url(version, "island.wasm")
-    let stats = visitors.Visitors.stats()
     let meta = PageMeta {
         title: "Vitals: the machine serving Awesome Blood",
         description: "CPU, memory, disk and network of the machine serving this site, read every second.",
         path: "/vitals",
     }
-    document(version, meta) { v => vitals_body(snap, wasm, stats, mut v) }
+    document(version, meta) { v => vitals_body(snap, wasm, mut v) }
 }
 
 priv fn not_found_body(mut v: web.View<web.Empty>) {

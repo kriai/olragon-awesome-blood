@@ -13,7 +13,7 @@ pub struct Args {
     pub assets: str
     @cli.Command(long: "vitals", help: "proc (Linux) or fixture (made-up readings)", default: "proc")
     pub vitals: str
-    @cli.Command(long: "visitors", help: "none or fixture (made-up numbers)", default: "none")
+    @cli.Command(long: "visitors", help: "vapp, fixture or none (default: vapp when VAPP_ANALYTICS_KEY is set, else none)", default: "")
     pub visitors: str
 }
 
@@ -49,8 +49,8 @@ priv fn load_settings(root: str, assets: str) -> Settings needs { std.sys.Fs } f
 }
 
 /// Serves until killed. The vitals and visitors layers are chosen by the caller.
-priv fn serve(listen: Listen, warmup: u64) -> () needs {
-    Site, vitals.Vitals, visitors.Visitors, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio
+priv fn serve(listen: Listen, warmup: u64, api: Option<visitors.Api>) -> () needs {
+    Site, vitals.Vitals, visitors.Visitors, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.TlsRoots, std.tasks.Tasks
 } fails { std.sys.IoError, http.RouteConflict } {
     let start: std.sync.Mutex<model.Snapshot> = std.sync.Mutex.new(model.Snapshot {})
     provide {
@@ -72,36 +72,73 @@ priv fn serve(listen: Listen, warmup: u64) -> () needs {
         })?
         defer handle.release()
         std.sys.Stdio.eprintln("awesome-blood: listening on port ${server.port()}")
-        server.run()?
+        if api is .Some(source) {
+            // The fetch blocks while it waits, so it has a thread of its own.
+            scope {
+                let refresher = fork {
+                    provide { std.sys.Dns.Live, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig.default()) } {
+                        refresh_loop(source)
+                    }
+                }
+                defer std.tasks.Task.cancel(move refresher)
+                server.run()?
+            }
+        } else {
+            server.run()?
+        }
     }
 }
 
-priv fn serve_vitals(args: Args, listen: Listen) -> () needs {
-    Site, visitors.Visitors, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Process
+priv fn serve_vitals(args: Args, listen: Listen, api: Option<visitors.Api>) -> () needs {
+    Site, visitors.Visitors, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Process, std.sys.TlsRoots, std.tasks.Tasks
 } fails { std.sys.IoError, http.RouteConflict } {
     if args.vitals == "fixture" {
         let step = std.sync.Atomic.new<u64>(0u64)
         provide { vitals.Vitals.Fixture(move step) } {
             // A full ring at once, so the traces are drawn from the first request.
-            serve(listen, model.RING)?
+            serve(listen, model.RING, api)?
         }
     } else {
         let previous: std.sync.Mutex<vitals.Previous> = std.sync.Mutex.new(vitals.Previous {})
         provide { vitals.Vitals.Proc(move previous) } {
-            serve(listen, 1u64)?
+            serve(listen, 1u64, api)?
         }
     }
 }
 
-priv fn run(args: Args, listen: Listen) -> () needs {
-    std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Process
+/// Where the visitor totals come from: the flag, or vApp Analytics when its key is set.
+struct Source {
+    kind: str
+    api: Option<visitors.Api>
+}
+
+priv fn visitor_source(flag: str) -> Option<Source> needs { std.sys.Env } {
+    let key = std.sys.Env.var("VAPP_ANALYTICS_KEY") ?? ""
+    let kind = if !flag.is_empty() { flag.clone() } else if key.is_empty() { "none" } else { "vapp" }
+    match kind {
+        "none" | "fixture" => .Some(Source { kind, api: .None }),
+        "vapp" => {
+            if key.is_empty() { return .None }
+            let base = std.sys.Env.var("VAPP_ANALYTICS_URL") ?? "https://analytics.vapp.vn"
+            .Some(Source { kind, api: .Some(visitors.Api { base, key }) })
+        },
+        _ => .None,
+    }
+}
+
+priv fn run(args: Args, listen: Listen, source: Source) -> () needs {
+    std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Process, std.sys.TlsRoots, std.tasks.Tasks
 } fails { std.sys.IoError, std.Malformed, std.json.Bad, http.RouteConflict } {
     let settings = load_settings(args.root, args.assets)?
     provide { Site.Fixed(settings) } {
-        if args.visitors == "fixture" {
-            provide { visitors.Visitors.Fixture } { serve_vitals(args, listen)? }
+        let api = source.api.clone()
+        if source.kind == "fixture" {
+            provide { visitors.Visitors.Fixture } { serve_vitals(args, listen, api)? }
+        } else if source.kind == "vapp" {
+            let empty: std.sync.Mutex<Option<model.Visits>> = std.sync.Mutex.new(.None)
+            provide { visitors.Visitors.Cached(move empty) } { serve_vitals(args, listen, api)? }
         } else {
-            provide { visitors.Visitors.None } { serve_vitals(args, listen)? }
+            provide { visitors.Visitors.None } { serve_vitals(args, listen, api)? }
         }
     }
 }
@@ -112,8 +149,12 @@ pub fn main() -> u8 {
         let args = cli.parse_self<Args>() catch {
             usage => return cli.report(move usage),
         }
-        if (args.vitals != "proc" && args.vitals != "fixture") || (args.visitors != "none" && args.visitors != "fixture") {
-            std.sys.Stdio.eprintln("awesome-blood: --vitals is proc or fixture, --visitors is none or fixture")
+        if args.vitals != "proc" && args.vitals != "fixture" {
+            std.sys.Stdio.eprintln("awesome-blood: --vitals is proc or fixture")
+            return 2u8
+        }
+        let .Some(source) = visitor_source(args.visitors) else {
+            std.sys.Stdio.eprintln("awesome-blood: --visitors is vapp, fixture or none; vapp needs VAPP_ANALYTICS_KEY")
             return 2u8
         }
         let host = setting(args.host, "HOST", "127.0.0.1")
@@ -122,7 +163,7 @@ pub fn main() -> u8 {
             std.sys.Stdio.eprintln("awesome-blood: HOST must be an IPv4 address and PORT a number below 65536")
             return 2u8
         }
-        try { run(args, listen)? } catch {
+        try { provide { std.tasks.PoolTasks } { run(args, listen, source)? } } catch {
             std.sys.IoError { path, kind } => {
                 std.sys.Stdio.eprintln("awesome-blood: ${kind} ${path} (run site/scripts/build.sh first?)")
                 return 1u8

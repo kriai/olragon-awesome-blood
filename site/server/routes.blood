@@ -68,16 +68,16 @@ pub layer Routes: http.Exchange needs {
         }
         let id = meta.route_id
         if id == R_HOME { return .Reply(html(req, 200u16, home_page(History.snapshot()))) }
-        if id == R_VITALS { return .Reply(html(req, 200u16, vitals_page(History.snapshot()))) }
+        if id == R_VITALS { return .Reply(html(req, 200u16, vitals_page(current()))) }
         if id == R_EVENTS {
             let out = web.http.sse_subscribe(meta.conn_id, TOPIC, 15000u64)
             if out is .Sse { .. } {
-                let _ = http.SseHub.push_to(meta.conn_id, .{ event: ui.EVENT_RING, data: std.json.encode(History.snapshot()) })
+                let _ = http.SseHub.push_to(meta.conn_id, .{ event: ui.EVENT_RING, data: std.json.encode(current()) })
             }
             return out
         }
         if id == R_LIVE {
-            return .Reply(plain(std.json.encode(History.snapshot()), "application/json; charset=utf-8", "no-store"))
+            return .Reply(plain(std.json.encode(current()), "application/json; charset=utf-8", "no-store"))
         }
         if id == R_HEALTH { return .Reply(plain("ok", "text/plain; charset=utf-8", "no-store")) }
         if id == R_ROBOTS { return .Reply(plain(robots(), "text/plain; charset=utf-8", "public, max-age=3600")) }
