@@ -84,3 +84,16 @@ test "no signals means no sort and no filter, and an empty result says what to d
     assert html.contains("Nothing matches. Try fewer or shorter words")
     assert !drawn("", true, 4u64).contains("of 4")
 }
+
+test "a path entry sorts by its repository's stars, after the repository" {
+    let rows: Vec<Item> = [
+        Item { repo: "a/big", path: "docs", name: "Guide" },
+        Item { repo: "b/small", name: "small" },
+        Item { repo: "a/big", name: "big" },
+    ]
+    let stars = model.Signals {
+        repos: [model.Signal { repo: "a/big", stars: 9u64 }, model.Signal { repo: "b/small", stars: 1u64 }],
+    }
+    assert pick(rows, stars, parse_query("sort=stars"), 0i64) == [2u64, 0u64, 1u64]
+    assert pick(rows, stars, parse_query(""), 0i64) == [0u64, 1u64, 2u64]
+}

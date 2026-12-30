@@ -34,6 +34,8 @@ pub struct Query {
 @derive(Eq, Show, Default)
 pub struct Item {
     pub repo: str = ""
+    /// Folder of a path entry inside its repository; empty for a repository of its own.
+    pub path: str = ""
     pub name: str = ""
     pub desc: str = ""
     pub section: str = ""
@@ -131,11 +133,12 @@ priv fn rank(signal: Option<model.Signal>, sort: Sort) -> Option<i64> {
     }
 }
 
-/// The indices of the items that pass the query, in the order to show them. Ties, and items
-/// without a number, keep the order of the list.
+/// The indices of the items that pass the query, in the order to show them. A sorted path entry
+/// ranks by its repository's number, after the repository itself. Other ties, and items without a
+/// number, keep the order of the list.
 pub fn pick(items: [Item], signals: model.Signals, q: Query, today: i64) -> Vec<u64> {
     let words = lower(q.q).split(" ")
-    let keys: Vec<(i64, u64)> = []
+    let keys: Vec<(i64, bool, u64)> = []
     for i in 0..items.len() {
         if !has_words(items[i], words) { continue }
         let signal = signal_of(signals, items[i].repo)
@@ -147,12 +150,13 @@ pub fn pick(items: [Item], signals: model.Signals, q: Query, today: i64) -> Vec<
             if today - day > QUIET_DAYS { continue }
         }
         let key = if rank(signal, q.sort) is .Some(n) { 0i64 - n } else { std.i64.MAX }
-        keys.push((key, i))
+        let inside = q.sort != .Ours && !items[i].path.is_empty()
+        keys.push((key, inside, i))
     }
     keys.sort()
     let out: Vec<u64> = []
     for i in 0..keys.len() {
-        let (_, index) = keys[i]
+        let (_, _, index) = keys[i]
         out.push(index)
     }
     out

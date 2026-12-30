@@ -74,7 +74,7 @@ priv fn section_block(s: catalog.Section, c: catalog.Catalog, icons: Icons, f: F
         v.ul(class: "entries") { v =>
             for i in 0..c.entries.len() {
                 if c.entries[i].section == s.id {
-                    let note = ui.note(ui.signal_of(f.signals, c.entries[i].repo), "", f.today)
+                    let note = row_note(c.entries[i], "", f)
                     entry_item(c.entries[i], note, icons, mut v)
                 }
             }
@@ -116,11 +116,16 @@ priv fn rail_marks(c: catalog.Catalog) -> str {
     out
 }
 
+priv fn row_note(e: catalog.Entry, section: str, f: Finding) -> ui.Note {
+    let part_of = if e.path.is_empty() { "" } else { e.repo.clone() }
+    ui.note(ui.signal_of(f.signals, e.repo), section, part_of, f.today)
+}
+
 priv fn results(c: catalog.Catalog, items: [ui.Item], picked: [u64], icons: Icons, f: Finding, mut v: web.View<web.Empty>) {
     v.ul(class: "entries results") { v =>
         for n in 0..picked.len() {
             let i = picked[n]
-            let note = ui.note(ui.signal_of(f.signals, items[i].repo), items[i].section, f.today)
+            let note = row_note(c.entries[i], items[i].section, f)
             entry_item(c.entries[i], note, icons, mut v)
         }
     }

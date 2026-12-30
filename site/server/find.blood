@@ -35,6 +35,7 @@ pub fn find_items(c: catalog.Catalog) -> Vec<ui.Item> {
     for i in 0..c.entries.len() {
         out.push(ui.Item {
             repo: c.entries[i].repo.clone(),
+            path: c.entries[i].path.clone(),
             name: catalog.entry_name(c.entries[i]),
             desc: c.entries[i].desc.clone(),
             section: section_title(c, c.entries[i].section),
