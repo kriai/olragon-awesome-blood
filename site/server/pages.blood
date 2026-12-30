@@ -29,7 +29,9 @@ priv fn analytics_tags(ids: siteconf.Analytics, mut more: Vec<web.Tag>) {
 priv fn head_tags(config: siteconf.Config, version: str, title: str, description: str, island: bool) -> Vec<web.Tag> {
     let more: Vec<web.Tag> = []
     more.push(web.Tag.link("preconnect", "https://fonts.vappcdn.com"))
-    more.push(web.Tag.link("stylesheet", siteconf.fonts_url(config)))
+    // The font sheet is another host's: loaded as print and switched on when it arrives, so a slow
+    // font host delays only the typeface, never the first paint. Without script the fallback fonts stay.
+    more.push(web.Tag { kind: "link", attrs: [("rel", "stylesheet"), ("href", siteconf.fonts_url(config)), ("media", "print"), ("onload", "this.media='all'")] })
     more.push(web.Tag { kind: "style", attrs: [], body: siteconf.theme_css(config) })
     more.push(web.Tag.meta("color-scheme", siteconf.scheme(config)))
     more.push(web.Tag.meta("og:site_name", config.name))
