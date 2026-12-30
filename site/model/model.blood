@@ -120,3 +120,43 @@ pub fn advance(mut snap: Snapshot, move now: Sample) {
     snap.now = move now
     snap.beat += 1u64
 }
+
+/// What GitHub says about one entry's repository, read once a day by the signals job.
+/// Dates are UTC days as "YYYY-MM-DD"; an empty string means unknown.
+@derive(Eq, Show, Default, std.Json, web.Wire)
+pub struct Signal {
+    /// "owner/name", the key that joins a signal to its entries.
+    pub repo: str = ""
+    pub stars: u64 = 0u64
+    /// Day of the last push.
+    pub pushed: str = ""
+    pub created: str = ""
+    /// SPDX id, such as "MIT"; empty when there is none.
+    pub license: str = ""
+    pub archived: bool = false
+    /// Share of the repository's file bytes in .blood files, in tenths of a percent (0 to 1000).
+    pub blood_permille: u64 = 0u64
+}
+
+/// Stars on one day.
+@derive(Eq, Show, Default, std.Json, web.Wire)
+pub struct StarPoint {
+    pub day: str = ""
+    pub stars: u64 = 0u64
+}
+
+/// The daily star counts of one repository, oldest first, at most 30.
+@derive(Eq, Show, Default, std.Json, web.Wire)
+pub struct StarHistory {
+    pub repo: str = ""
+    pub points: Vec<StarPoint> = []
+}
+
+/// The whole of data/signals.json.
+@derive(Eq, Show, Default, std.Json, web.Wire)
+pub struct Signals {
+    /// When the job finished, "YYYY-MM-DDTHH:MM:SSZ"; empty when it never ran.
+    pub checked: str = ""
+    pub repos: Vec<Signal> = []
+    pub history: Vec<StarHistory> = []
+}
