@@ -680,6 +680,306 @@
       "name": "State of Blood",
       "x": "https://x.com/zbits33/status/2137413527761744268",
       "desc": "A weekly dispatch of new Blood builds."
+    },
+    {
+      "section": "learn",
+      "repo": "closetheloop-dev/blood-samples",
+      "desc": "Six small programs, each written in TypeScript, Blood and Rust with matching names, for reading Blood next to a language you know."
+    },
+    {
+      "section": "c-libs",
+      "repo": "jamesward/blood-solid",
+      "x": "https://x.com/JamesWard/status/2137184640603410653",
+      "desc": "Solid modelling for 3D printing: write a shape as code, get an STL or 3MF file."
+    },
+    {
+      "section": "c-libs",
+      "repo": "jamesward/bloodletter",
+      "x": "https://x.com/JamesWard/status/2137184640603410653",
+      "desc": "A slicer for 3D printing that turns a mesh or STL file into G-code, as a library or WebAssembly."
+    },
+    {
+      "section": "c-libs",
+      "repo": "jamesward/blood-open-responses",
+      "x": "https://x.com/JamesWard/status/2137184640603410653",
+      "desc": "Client and server for the Open Responses API over HTTP, event streams and WebSockets."
+    },
+    {
+      "section": "c-libs",
+      "repo": "jamesward/blood-mcp",
+      "name": "mcpx",
+      "x": "https://x.com/JamesWard/status/2137184640603410653",
+      "desc": "Adds Streamable HTTP, sessions, authorization, a client and the Tasks, Skills and MCP Apps extensions to the MCP core that ships with Blood."
+    },
+    {
+      "section": "c-libs",
+      "repo": "jamesward/blood-githttp",
+      "x": "https://x.com/JamesWard/status/2137184640603410653",
+      "desc": "Read-only client for remote git repositories over smart HTTP, without running `git`."
+    },
+    {
+      "section": "c-libs",
+      "repo": "jamesward/blood-fetch",
+      "x": "https://x.com/JamesWard/status/2137184640603410653",
+      "desc": "Fetches URLs that someone else chose, with SSRF checks, redirect handling and limits on size and time."
+    },
+    {
+      "section": "c-libs",
+      "repo": "jamesward/blood-html",
+      "x": "https://x.com/JamesWard/status/2137184640603410653",
+      "desc": "Reads and writes HTML, with templates and stylesheets checked against the HTML spec at compile time."
+    },
+    {
+      "section": "c-libs",
+      "repo": "jamesward/bloodstain",
+      "x": "https://x.com/JamesWard/status/2137184640603410653",
+      "desc": "Turns Blood source into syntax-coloured HTML, with no JavaScript."
+    },
+    {
+      "section": "c-libs",
+      "repo": "jamesward/blood-jwt",
+      "x": "https://x.com/JamesWard/status/2137184640603410653",
+      "desc": "Adds RSA and ECDSA signatures, JWKs and rotating remote key sets to the JWT package that ships with Blood."
+    },
+    {
+      "section": "c-libs",
+      "repo": "jamesward/blood-feed",
+      "x": "https://x.com/JamesWard/status/2137184640603410653",
+      "desc": "Reads RSS and Atom feeds into items with plain-text fields."
+    },
+    {
+      "section": "c-libs",
+      "repo": "jamesward/blood-testcontainers",
+      "x": "https://x.com/JamesWard/status/2137184640603410653",
+      "desc": "Starts Docker containers from `blood test`, waits until they are ready and removes them afterwards."
+    },
+    {
+      "section": "c-libs",
+      "repo": "jamesward/blood-in-blood",
+      "x": "https://x.com/JamesWard/status/2137184640603410653",
+      "desc": "Runs untrusted Blood source with no access to files or the network, using the front end and interpreter of the Blood compiler. Not security reviewed."
+    },
+    {
+      "section": "c-libs",
+      "repo": "baronunread/blood-oath",
+      "name": "Blood Oath",
+      "site": "https://blood-oath.dev",
+      "x": "https://x.com/baronunread/status/2136420709869990100",
+      "desc": "Accounts and sign-in for Blood apps: passwords, GitHub, passkeys, two-factor and sessions. Not for real users yet."
+    },
+    {
+      "section": "c-libs",
+      "repo": "amragaey/blust",
+      "name": "Blust",
+      "site": "https://blust.dev",
+      "x": "https://x.com/amragaey/status/2137200143216808331",
+      "desc": "A small web framework for HTTP and JSON APIs; CORS, auth, sessions and TLS plug in as add-ons."
+    },
+    {
+      "section": "c-libs",
+      "repo": "StringNick/zrowui",
+      "site": "https://ui.zrow.dev",
+      "x": "https://x.com/stringnickq/status/2137672304125501556",
+      "desc": "UI engine drawn on the GPU: one tree of views for macOS, Windows, Linux, iOS, Android and the web."
+    },
+    {
+      "section": "c-libs",
+      "repo": "erkamyaman/blood-native",
+      "name": "Blood Native",
+      "x": "https://x.com/erkamyaman_ng/status/2137469050657882319",
+      "desc": "Write iOS and Android apps in Blood, rendered through Expo or the experimental Plasma hosts."
+    },
+    {
+      "section": "c-libs",
+      "repo": "luiscleto/bloodterm",
+      "site": "https://cleto.dev/bloodterm/",
+      "desc": "Touch-first web terminal component with its core written in Blood."
+    },
+    {
+      "section": "c-libs",
+      "repo": "nexxeln/btorrent",
+      "x": "https://x.com/nexxeln/status/2136012481235755095",
+      "desc": "BitTorrent library that follows libtorrent, with a C interface and a Python module. Early release."
+    },
+    {
+      "section": "c-libs",
+      "repo": "yvescomputer/v8-blood",
+      "name": "V8 in Blood",
+      "desc": "A JavaScript engine that rewrites V8 in Blood, with an interpreter, an optimizing compiler and regexps. An experiment, not for untrusted code."
+    },
+    {
+      "section": "c-libs",
+      "repo": "luizsdev/BloodKit",
+      "x": "https://x.com/mollusdev/status/2136998398809296946",
+      "desc": "46 native Blood modules for images, audio, text, tables and geometry, callable from Swift, JavaScript, Python or C."
+    },
+    {
+      "section": "c-libs",
+      "repo": "LeonibelDev/blood-currency",
+      "site": "https://leonibeldev.github.io/blood-currency/",
+      "x": "https://x.com/SrLeonibel/status/2138145329640030343",
+      "desc": "ISO 4217 currency data and country-to-currency lookup in pure Blood."
+    },
+    {
+      "section": "c-dev",
+      "repo": "tryalan-ai/bpip",
+      "x": "https://x.com/prasad_pilla/status/2135737606780686593",
+      "desc": "A reimplementation of `pip` as one native binary. Experimental."
+    },
+    {
+      "section": "c-dev",
+      "repo": "Chanzhaoyu/reblood",
+      "name": "ReBlood",
+      "x": "https://x.com/YuZhao48340494/status/2138157717558841413",
+      "desc": "Live reload: rebuilds and restarts a Blood app on save, keeping the old build running if the new one fails to compile."
+    },
+    {
+      "section": "c-dev",
+      "repo": "sergiotapia/vrakhir",
+      "desc": "SEO, readability and AI-search audits of a file, URL or whole site from the command line, with a fix line for each issue."
+    },
+    {
+      "section": "c-dev",
+      "repo": "nicknisi/tm",
+      "x": "https://x.com/nicknisi/status/2137585190499172425",
+      "desc": "tmux session switcher with a grid or list of live pane previews."
+    },
+    {
+      "section": "c-dev",
+      "repo": "sheikheddy/cautio",
+      "x": "https://x.com/Sheikheddy/status/2138114205802729673",
+      "desc": "Read-only terminal search over ArchiveBox libraries and folders of saved web pages, PDFs and Markdown."
+    },
+    {
+      "section": "c-dev",
+      "repo": "sauryagur/bloodtop",
+      "x": "https://x.com/sauryagur/status/2136069327107592654",
+      "desc": "Linux terminal system monitor with CPU, memory, disk, network and a process tree."
+    },
+    {
+      "section": "c-dev",
+      "repo": "0xmmhh/bloodfetch",
+      "name": "Bloodfetch",
+      "x": "https://x.com/maciejhawrotdev/status/2137577855953351161",
+      "desc": "A terminal snapshot of a local Git repository, inspired by Onefetch."
+    },
+    {
+      "section": "c-dev",
+      "repo": "klownDEV/omarchy-blood",
+      "site": "https://ob.skelett.ai/",
+      "x": "https://x.com/klownDEV/status/2136794462797873316",
+      "desc": "CLI, desktop app and bar widgets that check an Omarchy desktop for shortcut conflicts, CPU spikes and package problems."
+    },
+    {
+      "section": "c-dev",
+      "repo": "cinderflaer/octopus",
+      "name": "Octopus",
+      "desc": "A low-memory runtime for Gecko browsers: an allocator, a memory reaper, a preload cache and an MCP server for browser use."
+    },
+    {
+      "section": "c-dev",
+      "repo": "Matthew-Eucaristo/blood-experiments",
+      "name": "Blood experiments",
+      "x": "https://x.com/0xZexy/status/2138139628171620516",
+      "desc": "Rewrites of parts of FFmpeg, jq, grep and an HTTP server, each measured against the original."
+    },
+    {
+      "section": "c-ai",
+      "repo": "DarkeTech/hemostat",
+      "name": "hemostat",
+      "x": "https://x.com/DarkeTech/status/2138053396489756924",
+      "desc": "Screens untrusted text and links before an agent acts on them."
+    },
+    {
+      "section": "c-data",
+      "repo": "Mamdouh66/bloodling",
+      "name": "Bloodling",
+      "x": "https://x.com/MamdouhAI/status/2137631308276723794",
+      "desc": "Converts PDFs, scans, office documents, web pages and email to Markdown, HTML or JSON; an unofficial rewrite of Docling. Beta."
+    },
+    {
+      "section": "c-data",
+      "repo": "areai51/b-gres",
+      "desc": "macOS Postgres client that only connects to databases on the same machine."
+    },
+    {
+      "section": "community",
+      "repo": "nathbns/hemopty",
+      "name": "Hemopty",
+      "site": "https://hemopty.nathanbensoussan.me",
+      "desc": "Terminal for macOS and Linux with tabs and splits, configured entirely by text."
+    },
+    {
+      "section": "community",
+      "repo": "sendilkumarn/bloodyhell",
+      "name": "ichor",
+      "x": "https://x.com/sendilkumarn/status/2137239587101544743",
+      "desc": "A terminal emulator for macOS and Linux, inspired by Ghostty. An experiment."
+    },
+    {
+      "section": "community",
+      "repo": "ahmed-dev25/bloodnote",
+      "name": "Bloodnote",
+      "x": "https://x.com/AhmedDev25/status/2137547876830158876",
+      "desc": "Local-first Markdown notes app for Windows that opens an Obsidian-compatible vault."
+    },
+    {
+      "section": "community",
+      "repo": "shekarsiri/kindledrop",
+      "name": "KindleDrop",
+      "x": "https://x.com/shekarsiri/status/2137588665190658063",
+      "desc": "Mac app to browse, send, sort and delete the books on a Kindle Scribe over USB."
+    },
+    {
+      "section": "community",
+      "repo": "cyriltovena/leech",
+      "name": "Leech",
+      "site": "https://leech-mac.vercel.app/",
+      "x": "https://x.com/Kuqd/status/2135886962959458417",
+      "desc": "Disk explorer that finds large files, reviews worktrees and clears build caches."
+    },
+    {
+      "section": "community",
+      "repo": "AidenGeunGeun/Vein",
+      "name": "Vein",
+      "x": "https://x.com/VibeCodeAiden/status/2137150689180835863",
+      "desc": "Mac app that records and transcribes audio and video on the device into timestamped Markdown."
+    },
+    {
+      "section": "community",
+      "repo": "TheLinuxITGuy/omarchy-media-writer",
+      "name": "Omarchy Media Writer",
+      "x": "https://x.com/TheLinuxITGuy/status/2138125257173279079",
+      "desc": "Downloads, writes and verifies an Omarchy USB installer."
+    },
+    {
+      "section": "community",
+      "repo": "tuancookiez-hub/blood-bar",
+      "name": "Blood Bar",
+      "x": "https://x.com/TunaCookie_/status/2137010880030347701",
+      "desc": "A Windows 11 taskbar drawn as liquid blood that follows the pointer."
+    },
+    {
+      "section": "community",
+      "repo": "byshamlu/BloodBar",
+      "name": "BloodBar",
+      "x": "https://x.com/saml_oguzhan/status/2138140942188306692",
+      "desc": "macOS menu bar monitor for CPU, memory, network, disk and battery."
+    },
+    {
+      "section": "community",
+      "repo": "rezk2ll/blood-os",
+      "name": "Blood OS",
+      "x": "https://x.com/rezk2ll_/status/2136411370715492440",
+      "desc": "A desktop operating system written from scratch, from the boot sector to a web browser."
+    },
+    {
+      "section": "lists",
+      "repo": "devswha/awesome-blood",
+      "name": "awesome-blood (devswha)",
+      "site": "https://devswha.github.io/awesome-blood/",
+      "x": "https://x.com/BkashJosi/status/2138078416956223761",
+      "desc": "Star-ranked list of projects and learning resources, built with Blood."
     }
   ]
 }
