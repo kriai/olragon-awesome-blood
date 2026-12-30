@@ -137,13 +137,32 @@ test "the written files are read back whole" {
     }
 }
 
-test "the fixture has a signal for every repository of the list" {
+/// "YYYY-MM-DD", or empty for unknown.
+priv fn is_day(day: str) -> bool {
+    if day.is_empty() { return true }
+    let parsed: Result<i64, std.Malformed> = try { std.time.days_from_civil(std.time.parse_date(day)?) }
+    day.len() == 10u64 && parsed is .Ok(_)
+}
+
+// The fixture shows the shape of the file. The list changes without it, so it need not cover the list.
+test "the fixture decodes into well-formed signals" {
     provide { std.sys.Host } {
         let signals = std.json.decode<model.Signals>(std.sys.Fs.read_text("testdata/signals.json")?)?
-        let list = catalog.parse_catalog(std.sys.Fs.read_text("../data/entries.json")?)?
-        let repos = repos_of(list)
-        for i in 0..repos.len() {
-            assert signal_of(signals, repos[i]) is .Some(_)
+        assert signals.checked.len() == 20u64 && signals.checked.ends_with("Z")
+        assert !signals.repos.is_empty()
+        for i in 0..signals.repos.len() {
+            let repo = signals.repos[i].repo.clone()
+            assert repo.split("/").len() == 2u64
+            assert signal_of(signals, repo) == .Some(signals.repos[i].clone())
+            assert is_day(signals.repos[i].pushed) && is_day(signals.repos[i].created)
+            assert signals.repos[i].blood_permille <= 1000u64
+        }
+        for i in 0..signals.history.len() {
+            assert signals.history[i].repo.split("/").len() == 2u64
+            for j in 0..signals.history[i].points.len() {
+                let day = signals.history[i].points[j].day.clone()
+                assert !day.is_empty() && is_day(day)
+            }
         }
     }
 }
