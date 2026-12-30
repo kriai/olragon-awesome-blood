@@ -6,6 +6,8 @@ pub struct Settings {
     pub config: siteconf.Config
     /// The favicon, drawn in the list's colours.
     pub favicon: str
+    /// The list's font sheet, put into every page; empty when the pages link it instead.
+    pub fonts_css: str = ""
     /// Folder with the built files served under `/assets/{version}/`.
     pub assets_dir: str
     pub media_dir: str
@@ -26,6 +28,7 @@ pub struct Settings {
 pub shareable service Site {
     fn config() -> siteconf.Config
     fn favicon() -> str
+    fn fonts_css() -> str
     fn assets_dir() -> str
     fn media_dir() -> str
     fn version() -> str
@@ -41,6 +44,7 @@ pub shareable service Site {
 pub layer Site.Fixed(settings: Settings): Site {
     fn config() -> siteconf.Config { settings.config.clone() }
     fn favicon() -> str { settings.favicon.clone() }
+    fn fonts_css() -> str { settings.fonts_css.clone() }
     fn assets_dir() -> str { settings.assets_dir.clone() }
     fn media_dir() -> str { settings.media_dir.clone() }
     fn version() -> str { settings.version.clone() }
@@ -64,6 +68,11 @@ pub fn asset_names() -> Vec<str> {
         "body.wasm", "blood-canvas2d.min.js", "blood-gpu.min.js", "body-page.js",
         "body-coarse.bmesh", "body-fine.bmesh", "body-flow.json",
     ]
+}
+
+/// The built sheet, if it is this list's: its first line names the address it was fetched from.
+pub fn inline_fonts(css: str, config: siteconf.Config) -> str {
+    if css.starts_with("/* ${siteconf.fonts_url(config)} */") { css.clone() } else { "" }
 }
 
 /// The favicon file is drawn in two colours; they become the ground and the accent.

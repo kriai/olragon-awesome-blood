@@ -75,13 +75,15 @@ priv fn load(config: siteconf.Config, root: str, assets: str, media: str) -> Loa
     let media_dir = if media.is_empty() { "${root}/data/media" } else { media.clone() }
     let favicon = themed_favicon(std.sys.Fs.read_text("${assets_dir}/favicon.svg")?, config)
     let Hashed { version, models } = prepare_assets(assets_dir, favicon)?
+    let fonts_path = "${assets_dir}/fonts.css"
+    let fonts_css = if std.sys.Fs.exists(fonts_path) ?? false { inline_fonts(std.sys.Fs.read_text(fonts_path)?, config) } else { "" }
     let found = load_discover(root, config)?
     let body: Option<BodyData> = if config.body { .Some(load_body(assets_dir)?) } else { .None }
     // A scan that was never run has no page, so nothing links one.
     let served = config.clone()
     if found.scan.is_empty() { served.scan = .None }
     let settings = Settings {
-        config: move served, body, favicon, assets_dir, media_dir, version, models: move models, entry_count: list.entries.len(),
+        config: move served, body, favicon, fonts_css, assets_dir, media_dir, version, models: move models, entry_count: list.entries.len(),
         tasks: found.tasks.clone(), scan_html: found.scan.clone(), scanned: found.scanned.clone(),
     }
     Loaded { settings, list: move list, icons: move icons }

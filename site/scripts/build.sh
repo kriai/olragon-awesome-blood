@@ -28,6 +28,8 @@ bun scripts/contrast.ts "${SITE_JSON:-../site.json}"
 mkdir -p dist
 # The server keeps compressed siblings it finds, so old ones must not outlive their file.
 rm -f dist/*.br dist/*.gz
+# The server puts this sheet into every page; it is not one of the files under /assets/.
+bun scripts/fonts.ts "${SITE_JSON:-../site.json}" dist/fonts.css
 blood build wasm.bw_call -o dist/island.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full
 cp .vendor/blood-web/js/blood-boot.min.js .vendor/blood-web/js/blood-net.min.js .vendor/blood-web/js/blood-motion.min.js dist/
 blood build editor_wasm.bw_call -o dist/body.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full

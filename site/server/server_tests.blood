@@ -8,6 +8,19 @@ test "HOST and PORT" {
     assert parse_listen("1.2.3", "80") is .None
 }
 
+test "only the font sheet fetched for this list is put into the page" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text("../site.json") ?? ""
+        let parsed: Result<siteconf.Config, std.json.Bad> = try { siteconf.parse(text)? }
+        let .Some(config) = parsed.ok() else { return }
+        assert !config.fonts.display.is_empty()
+        let own = "/* ${siteconf.fonts_url(config)} */\n@font-face {}"
+        assert inline_fonts(own, config) == own
+        assert inline_fonts("/* https://fonts.vappcdn.com/css2?family=Other */\n@font-face {}", config) == ""
+        assert inline_fonts("", config) == ""
+    }
+}
+
 test "resident memory from /proc/self/status" {
     assert parse_resident("Name:\tx\nVmRSS:\t   12344 kB\n") == 12344u64 * 1024u64
     assert parse_resident("") == 0u64

@@ -26,10 +26,15 @@ priv fn analytics_tags(ids: siteconf.Analytics, mut more: Vec<web.Tag>) {
     }
 }
 
-priv fn head_tags(config: siteconf.Config, version: str, title: str, description: str, island: bool) -> Vec<web.Tag> {
+priv fn head_tags(config: siteconf.Config, version: str, title: str, description: str, island: bool, fonts_css: str) -> Vec<web.Tag> {
     let more: Vec<web.Tag> = []
     more.push(web.Tag.link("preconnect", "https://fonts.vappcdn.com"))
-    more.push(web.Tag.link("stylesheet", siteconf.fonts_url(config)))
+    if fonts_css.is_empty() {
+        more.push(web.Tag.link("stylesheet", siteconf.fonts_url(config)))
+    } else {
+        // A linked sheet holds back the first paint until the font host answers.
+        more.push(web.Tag { kind: "style", attrs: [], body: fonts_css.clone() })
+    }
     more.push(web.Tag { kind: "style", attrs: [], body: siteconf.theme_css(config) })
     more.push(web.Tag.meta("color-scheme", siteconf.scheme(config)))
     more.push(web.Tag.meta("og:site_name", config.name))
@@ -66,7 +71,7 @@ priv fn document(version: str, meta: PageMeta, body: (mut web.View<web.Empty>) -
         theme_color: config.palette.ground,
         styles,
         noindex: meta.noindex,
-        more: head_tags(config, version, meta.title, meta.description, meta.island),
+        more: head_tags(config, version, meta.title, meta.description, meta.island, Site.fonts_css()),
     }
     if !canonical.is_empty() { head.more.push(web.Tag.link("canonical", canonical)) }
     for i in 0..meta.scripts.len() { head.more.push(web.Tag.script(meta.scripts[i].clone())) }

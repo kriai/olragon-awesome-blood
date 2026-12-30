@@ -146,6 +146,15 @@ echo "ok /events sent $n events in 3 s"
 curl -s "$BASE/robots.txt" | grep -q "Sitemap: $ORIGIN/sitemap.xml" || fail "/robots.txt"
 curl -s "$BASE/sitemap.xml" | grep -q "<loc>$ORIGIN/how</loc>" || fail "/sitemap.xml"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/nope")" = "404" ] || fail "404 page"
+# The page carries the font sheet the build fetched for this list, and links it otherwise.
+if [ -f dist/fonts.css ] && [ "$ROOT" = .. ]; then
+  grep -q '@font-face' "$TMP/home.html" || fail "/ does not carry the font sheet"
+  ! grep -q 'href="https://fonts.vappcdn.com/css2' "$TMP/home.html" || fail "/ still links the font sheet"
+  echo "ok / carries the font sheet"
+else
+  grep -q 'href="https://fonts.vappcdn.com/css2' "$TMP/home.html" || fail "/ neither carries nor links the fonts"
+  echo "ok / links the font sheet"
+fi
 for asset in $(grep -ho '/assets/[^"]*' "$TMP/home.html" "$TMP/how.html" | sort -u); do
   head=$(curl -s -D - -o /dev/null "$BASE$asset")
   echo "$head" | grep -q '^HTTP/1.1 200' || fail "$asset is not served"
