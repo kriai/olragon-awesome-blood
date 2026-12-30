@@ -93,6 +93,7 @@ Two browsers with engines of their own, both written in Blood.
 ## Community: apps
 
 - [BloodDesk](https://github.com/Dafenxz0/blooddesk) <a href="https://github.com/Dafenxz0/blooddesk"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - Remote desktop in a ~1.4 MB binary: browser, desktop and Android viewers, H.265/HDR10 GPU encode, its own WebRTC stack.
+- [Bleed](https://bleed.build) <a href="https://bleed.build"><img src="assets/globe.svg" width="16" height="16" alt="Website"></a> <a href="https://github.com/R44VC0RP/bleed"><img src="assets/github.svg" width="16" height="16" alt="GitHub"></a> - A design tool for people and agents: layout, photo editing, live shaders and code on one canvas, with an MCP server and a CLI. Runs in the browser; the desktop builds are written in Blood.
 
 ## Related
 

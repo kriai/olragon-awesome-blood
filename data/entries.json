@@ -291,6 +291,13 @@
       "desc": "Remote desktop in a ~1.4 MB binary: browser, desktop and Android viewers, H.265/HDR10 GPU encode, its own WebRTC stack."
     },
     {
+      "section": "community",
+      "repo": "R44VC0RP/bleed",
+      "name": "Bleed",
+      "site": "https://bleed.build",
+      "desc": "A design tool for people and agents: layout, photo editing, live shaders and code on one canvas, with an MCP server and a CLI. Runs in the browser; the desktop builds are written in Blood."
+    },
+    {
       "section": "related",
       "repo": "anomalyco/rune",
       "name": "Rune",
