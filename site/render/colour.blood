@@ -1,0 +1,57 @@
+/// The colours of what is drawn. Meshes carry their own; vessels and cells take theirs from the
+/// blood in them.
+namespace render
+
+/// Arterial red: the site's accent.
+pub const ARTERY_RGB: u32 = 0xef3b4fu32
+/// A venous purple that reads as a line on the dark ground.
+pub const VEIN_RGB: u32 = 0x9b6dd6u32
+priv const CELL_RICH: u32 = 0xff9a8fu32
+priv const CELL_POOR: u32 = 0xc254a8u32
+
+priv fn channel(rgb: u32, shift: u32) -> f32 { ((rgb >> shift) & 255u32).to_f32() }
+
+priv fn byte_of(v: f32) -> u32 { std.f32.clamp(v + 0.5, 0.0, 255.0).to_u32() }
+
+priv fn pack(r: f32, g: f32, b: f32) -> u32 {
+    (byte_of(r) << 16u32) | (byte_of(g) << 8u32) | byte_of(b)
+}
+
+/// `rgb` dimmed to `k` (0..1), in 24 steps so that neighbouring faces share a colour and one fill.
+pub fn shaded(rgb: u32, k: f32) -> u32 {
+    let step = std.f32.floor(std.f32.clamp(k, 0.0, 1.0) * 23.0 + 0.5) / 23.0
+    pack(channel(rgb, 16u32) * step, channel(rgb, 8u32) * step, channel(rgb, 0u32) * step)
+}
+
+/// A pulmonary artery carries poor blood out of a chamber, a pulmonary vein rich blood out of a lung.
+pub fn vessel_rgb(flow: scene.Flow, e: scene.Edge) -> u32 {
+    match e.kind {
+        .Artery => ARTERY_RGB,
+        .Vein => VEIN_RGB,
+        .Pulmonary => {
+            let .Some(i) = flow.node_index(e.a) else { return VEIN_RGB }
+            if flow.nodes[i].kind is .Lung { ARTERY_RGB } else { VEIN_RGB }
+        },
+    }
+}
+
+/// Bright red when full of oxygen, dark purple-red when not, in 8 steps.
+pub fn cell_rgb(o2: f32) -> u32 {
+    let k = std.f32.floor(std.f32.clamp((o2 - scene.O2_LOW) / (1.0 - scene.O2_LOW), 0.0, 1.0) * 7.0 + 0.5) / 7.0
+    pack(
+        std.f32.lerp(channel(CELL_POOR, 16u32), channel(CELL_RICH, 16u32), k),
+        std.f32.lerp(channel(CELL_POOR, 8u32), channel(CELL_RICH, 8u32), k),
+        std.f32.lerp(channel(CELL_POOR, 0u32), channel(CELL_RICH, 0u32), k),
+    )
+}
+
+priv fn hex_digit(v: u32) -> u8 {
+    if v < 10u32 { (48u32 + v).to_u8() } else { (87u32 + v).to_u8() }
+}
+
+pub fn push_hex_rgb(mut b: std.bytes.Bytes, rgb: u32) {
+    b.push_byte(35u8)
+    for i in 0..6u32 {
+        b.push_byte(hex_digit((rgb >> ((5u32 - i) * 4u32)) & 15u32))
+    }
+}
