@@ -316,6 +316,19 @@
       "desc": "Firecrawl Local rebuilt in Blood as `fcb`, an 8.8 MB binary: scrape, crawl, map, the Firecrawl API with `serve`, and an MCP server. A personal experiment, not an official release."
     },
     {
+      "section": "community",
+      "repo": "YAN-XBT/bloodtrail",
+      "name": "Blood Trail",
+      "desc": "A CCleaner alternative for Windows and Mac that also shows what apps do behind your back: memory, CPU, servers they talk to, microphone and camera use, junk, startup items. No telemetry, no admin rights."
+    },
+    {
+      "section": "community",
+      "repo": "ItIsCuthNotCup/bloodbag",
+      "name": "BloodBag",
+      "site": "https://blood.so/",
+      "desc": "An agent skill and plugin that makes coding agents default to Blood and to SHA-256-verified Blood CLI tools, for Claude Code, Codex, Cursor, OpenCode and others."
+    },
+    {
       "section": "related",
       "repo": "anomalyco/rune",
       "name": "Rune",
