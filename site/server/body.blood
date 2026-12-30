@@ -48,9 +48,7 @@ priv fn body_page_body(config: siteconf.Config, poster: str, props: editor.Props
         v.p(class: "lead") { v => v.text("A body with its blood going round, drawn by code written in Blood.") }
         v.div(class: "editor") { v =>
             v.div(class: "poster") { v => v.html(web.Html.trusted(poster)) }
-            v.island(web.Part.with(editor.part(), props.clone()), src: wasm)
-            v.p(class: "meter") { v => v.attr("id", "body-meter") }
-        }
+            v.island(web.Part.with(editor.part(), props.clone()), src: wasm)        }
         v.p(class: "credit") { v =>
             v.text("Anatomy: ")
             v.link(LICENCE_URL) { v => v.text("BodyParts3D, (c) The Database Center for Life Science, CC BY-SA 2.1 Japan") }
@@ -70,9 +68,9 @@ pub fn body_editor_page(data: BodyData, query: str) -> str needs { Site } {
     let props = editor.Props {
         settings,
         parts: move parts,
-        coarse_url: asset_url(version, "body-coarse.bmesh"),
-        fine_url: asset_url(version, "body-fine.bmesh"),
-        flow_url: asset_url(version, "body-flow.json"),
+        coarse_url: asset_url(Site.version_of("body-coarse.bmesh"), "body-coarse.bmesh"),
+        fine_url: asset_url(Site.version_of("body-fine.bmesh"), "body-fine.bmesh"),
+        flow_url: asset_url(Site.version_of("body-flow.json"), "body-flow.json"),
     }
     let wasm = asset_url(version, "body.wasm")
     let scripts: Vec<str> = [

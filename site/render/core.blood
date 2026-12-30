@@ -2,6 +2,34 @@
 /// front, the vessels as segments and the cells as dots.
 namespace render
 
+/// How a layer shows in the X-ray that every back end draws: its turn to be painted (later covers
+/// earlier) and its opacity.
+@derive(Copy)
+pub struct Xray {
+    pub turn: u64
+    pub alpha: f32
+}
+
+/// The last layer painted.
+pub const HEART_TURN: u64 = 6u64
+
+/// By layer name; a layer the body does not have is painted between the lungs and the brain.
+pub fn xray_of(model: scene.Model, layer: u8) -> Xray {
+    let name: str = ""
+    for l in model.layers {
+        if l.id == layer { name = l.name.clone() }
+    }
+    match name {
+        "skeleton" | "bone" => Xray { turn: 0u64, alpha: 0.18 },
+        "lungs" => Xray { turn: 1u64, alpha: 0.28 },
+        "brain" => Xray { turn: 3u64, alpha: 0.55 },
+        "veins" => Xray { turn: 4u64, alpha: 0.75 },
+        "arteries" => Xray { turn: 5u64, alpha: 0.85 },
+        "heart" => Xray { turn: HEART_TURN, alpha: 0.9 },
+        _ => Xray { turn: 2u64, alpha: 0.55 },
+    }
+}
+
 /// One front face on the output.
 @derive(Copy)
 pub struct Face {
@@ -10,6 +38,9 @@ pub struct Face {
     pub c: Spot
     pub light: f32
     pub rgb: u32
+    /// The layer's turn and opacity (`Xray`); the opacity rises toward the outline.
+    pub turn: u64
+    pub alpha: f32
 }
 
 @derive(Copy)
@@ -72,6 +103,7 @@ priv fn front_faces(model: scene.Model, view: scene.View, cam: Camera, mut culle
             spots.push(cam.project(p))
             points.push(p)
         }
+        let xray = xray_of(model, m.layer)
         for t in 0..m.triangle_count() {
             let i = m.idx[t * 3u64].to_u64()
             let j = m.idx[t * 3u64 + 1u64].to_u64()
@@ -82,21 +114,26 @@ priv fn front_faces(model: scene.Model, view: scene.View, cam: Camera, mut culle
                 culled += 1u64
                 continue
             }
-            faces.push(Face { a: spots[i], b: spots[j], c: spots[k], light: lambert(light, unit(n)), rgb: m.rgb })
+            let un = unit(n)
+            let rim = 1.0 - std.f32.abs(dot(un, unit(sub(cam.eye, p))))
+            faces.push(Face {
+                a: spots[i], b: spots[j], c: spots[k], light: lambert(light, un), rgb: m.rgb,
+                turn: xray.turn, alpha: xray.alpha + (1.0 - xray.alpha) * 0.35 * rim * rim,
+            })
         }
     }
     faces
 }
 
-/// The order that paints far before near. Depth is quantized to 32 bits above the index, so one
-/// integer sort does it and equal depths keep their order.
+/// The painting order: by layer turn, then far before near. The turn, the depth quantized to 32
+/// bits and the index make one integer, so one sort does it and equal depths keep their order.
 priv fn back_to_front(faces: [Face]) -> Vec<u64> {
     let far: f32 = 1.0
     for f in faces { far = std.f32.max(far, depth_of(f)) }
     let keys: Vec<u64> = Vec.with_capacity<u64>(faces.len())
     for i in 0..faces.len() {
         let near_first = (std.f32.clamp(depth_of(faces[i]) / far, 0.0, 1.0) * 4000000000.0).to_u64()
-        keys.push(((4000000000u64 - near_first) << 32u32) | i)
+        keys.push((faces[i].turn << 56u32) | ((4000000000u64 - near_first) << 24u32) | i)
     }
     keys.sort()
     keys
@@ -120,7 +157,7 @@ priv fn painted(move faces: Vec<Face>, cap: u64, mut dropped: u64) -> Vec<Face> 
     let keep: Vec<bool> = if capped { largest(faces, cap) } else { [] }
     let out: Vec<Face> = Vec.with_capacity<Face>(if capped { cap } else { faces.len() })
     for key in back_to_front(faces) {
-        let at = key & 4294967295u64
+        let at = key & 16777215u64
         if !capped || keep[at] { out.push(faces[at]) }
     }
     dropped = faces.len() - out.len()

@@ -28,21 +28,26 @@ pub fn canvas(
     c.size(w, h, dpr)
     c.clear_rect(0.0, 0.0, w, h)
     let colour: u32 = 0u32
+    let level: u32 = 0u32
     let open = false
     for f in pic.faces {
         let next = shaded(f.rgb, f.light)
-        if !open || next != colour {
+        let a = opacity_step(f.alpha)
+        if !open || next != colour || a != level {
             if open { c.fill() }
             colour = next
+            level = a
             open = true
-            c.fill_rgba(red(next), green(next), blue(next), 1.0)
+            c.fill_rgba(red(next), green(next), blue(next), a.to_f32() / OPACITY_STEPS.to_f32())
             c.begin_path()
         }
         let mx = (f.a.x + f.b.x + f.c.x) / 3.0
         let my = (f.a.y + f.b.y + f.c.y) / 3.0
-        let (ax, ay) = corner(f.a, mx, my)
-        let (bx, by) = corner(f.b, mx, my)
-        let (cx, cy) = corner(f.c, mx, my)
+        // Grown edges would show as a net where faces are see-through.
+        let grow = a >= OPACITY_STEPS
+        let (ax, ay) = if grow { corner(f.a, mx, my) } else { (f.a.x, f.a.y) }
+        let (bx, by) = if grow { corner(f.b, mx, my) } else { (f.b.x, f.b.y) }
+        let (cx, cy) = if grow { corner(f.c, mx, my) } else { (f.c.x, f.c.y) }
         c.move_to(ax, ay)
         c.line_to(bx, by)
         c.line_to(cx, cy)

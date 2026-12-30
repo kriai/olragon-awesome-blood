@@ -59,11 +59,11 @@ priv fn not_found(req: http.Request) -> http.Response needs { Site } {
     html(req, 404u16, not_found_page())
 }
 
-/// `/assets/{version}/{name}`: only the listed files, only under the current version.
+/// `/assets/{version}/{name}`: only the listed files, only under the current version of that file.
 priv fn asset(req: http.Request) -> http.Response needs { Site, std.sys.Fs } {
     let version = req.param(0u64) ?? ""
     let name = req.param(1u64) ?? ""
-    if version != Site.version() || !asset_names().contains(name.clone()) { return not_found(req) }
+    if version != Site.version_of(name) || !asset_names().contains(name.clone()) { return not_found(req) }
     if name == "favicon.svg" { return plain(Site.favicon(), "image/svg+xml", "public, max-age=31536000, immutable") }
     web.http.serve_file_req(req, "${Site.assets_dir()}/${name}", false)
 }

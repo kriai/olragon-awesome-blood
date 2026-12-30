@@ -117,6 +117,45 @@ try {
   check(/[1-9][\d,]* triangles/.test(await status()), "broken path: the body is still drawn");
   await shot("flow-error-1440");
 
+  await size(1440, 1000);
+  await open("/body/editor");
+  await run(`(window.__lose = document.querySelector("#body-gl").getContext("webgl2").getExtension("WEBGL_lose_context"), __lose.loseContext())`);
+  await Bun.sleep(500);
+  check((await status()).startsWith("Redrawing"), `lost context: ${await status()}`);
+  await run("__lose.restoreContext()");
+  await Bun.sleep(1500);
+  const back = await stage();
+  check((await status()).includes("triangles") && back.mode === "webgl", `restored context: ${await status()}`);
+  await shot("restored-1440");
+
+  await pick("ascii");
+  await Bun.sleep(800);
+  const colours = await run(`new Set([...document.querySelectorAll(".text-frame span")].map((s) => s.style.color)).size`);
+  check(colours >= 4, `text frame has ${colours} colours`);
+
+  await open("/body/editor?beat=0&view=canvas");
+  const at = JSON.parse(await run(`JSON.stringify(document.querySelector(".live").getBoundingClientRect())`));
+  const move = (type: string, x: number, y: number, buttons: number) => call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
+  await move("mousePressed", at.x + at.width / 2, at.y + 100, 1);
+  await move("mouseMoved", at.x + at.width / 2 + 60, at.y + 100, 1);
+  await move("mouseMoved", 1400, 20, 1);
+  await move("mouseReleased", 1400, 20, 0);
+  await Bun.sleep(600);
+  const released = (await stage()).print;
+  await move("mouseMoved", at.x + at.width / 2, at.y + 200, 0);
+  await move("mouseMoved", at.x + at.width / 2 - 150, at.y + 200, 0);
+  await Bun.sleep(600);
+  check(released !== "" && released === (await stage()).print, "a drag released outside the body has ended");
+
+  const hide = await call("Page.addScriptToEvaluateOnNewDocument", {
+    source: `const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind === "webgl2" ? null : get.call(this, kind, ...rest); };`,
+  });
+  await open("/body/editor");
+  await Bun.sleep(1500);
+  const plain = await stage();
+  check(plain.mode === "canvas" && (await status()).includes("no WebGL 2"), `no WebGL 2: ${plain.mode}, ${await status()}`);
+  await call("Page.removeScriptToEvaluateOnNewDocument", { identifier: hide.identifier });
+
   await open("/body/editor?beat=0&view=svg&set=1&part=heart&part=arteries&part=veins&vessels=1");
   const before = (await stage()).print;
   const box = JSON.parse(await run(`JSON.stringify(document.querySelector(".live").getBoundingClientRect())`));

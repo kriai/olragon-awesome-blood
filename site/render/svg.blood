@@ -49,21 +49,29 @@ pub fn svg(model: scene.Model, flow: scene.Flow, blood: scene.Blood, view: scene
     b.push_str("\" role=\"img\" aria-label=\"")
     b.push_str(label.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;"))
     b.push_str("\">")
-    // Faces of one colour in a row share a path. The thin stroke of the same colour closes the
-    // hairline seams between neighbours.
+    // Faces of one colour and opacity in a row share a path. A solid face has a thin stroke of its
+    // colour to close the hairline seams; on a see-through one the stroke would show as a net.
     b.push_str("<g stroke-width=\".6\" stroke-linejoin=\"round\">")
     let colour: u32 = 0u32
+    let level: u32 = 0u32
     let open = false
     for f in pic.faces {
         let c = shaded(f.rgb, f.light)
-        if !open || c != colour {
+        let a = opacity_step(f.alpha)
+        if !open || c != colour || a != level {
             if open { b.push_str("\"/>") }
             colour = c
+            level = a
             open = true
             b.push_str("<path fill=\"")
             push_hex_rgb(mut b, c)
-            b.push_str("\" stroke=\"")
-            push_hex_rgb(mut b, c)
+            if a >= OPACITY_STEPS {
+                b.push_str("\" stroke=\"")
+                push_hex_rgb(mut b, c)
+            } else {
+                b.push_str("\" fill-opacity=\"")
+                push_num(mut b, a.to_f32() / OPACITY_STEPS.to_f32())
+            }
             b.push_str("\" d=\"")
         }
         push_pair(mut b, "M", f.a.x, f.a.y)

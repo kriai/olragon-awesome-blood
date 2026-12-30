@@ -96,11 +96,16 @@ Model space is BodyParts3D's own, as `scene` defines it. Run:
 - Members `editor` (settings, server frame, island) and `editor-wasm` (`body.wasm`, apart from the home page's module).
   `"body": true` in site.json turns `/body/editor` and `/body` on; models and runners are versioned `/assets/`.
 - `scene.View` gained `focus`/`fx,fy,fz` (turn about the heart) and `beat` (the heart layer's size, all four back ends).
-- WebGL is the picked back end at load (it shows the heart through the ribs); the flow lines start off.
-- `body-page.js` is the one hand-written script: frame time (an island has no clock) and the canvas fallback
-  when there is no WebGL 2.
-- Open: the runtime fetches with `cache: "no-store"`, so the model is downloaded on each visit (1.2 MB brotli for
-  WebGL); SVG and Canvas paint the ribs over the heart.
+- All four back ends and the still frame paint the same X-ray: one table (`render.xray_of`) gives each layer its turn
+  and opacity, so the heart shows through the ribs. Text characters draw a faint layer with thin glyphs and dim
+  colour, and the heart over the vessel lines and cells.
+- WebGL is the picked back end at load; the flow lines start off.
+- `body-page.js` (under 30 lines) is the one hand-written script. blood-web v4 gives an island no clock, no GPU
+  state and no pointer capture, so it reports frame time, a lost or restored context and a missing WebGL 2 to the
+  island through a hidden field, and captures the drag's pointer. The island decides what each means.
+- The models and the graph are served under the hash of their own bytes, immutable.
+- Open: the runtime fetches with `cache: "no-store"` (`blood-net.js`, and `FetchOptions` has no cache field), so the
+  model is still downloaded on each visit (1.2 MB brotli for WebGL).
 - Check: `sh site/scripts/check-local.sh`, then `bun site/scripts/body-check.ts <url>` against a running server.
 
 ## Order

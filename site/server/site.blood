@@ -19,6 +19,8 @@ pub struct Settings {
     pub scanned: str
     /// The body's light model and circulation graph; none when the list has no body pages.
     pub body: Option<BodyData> = .None
+    /// The body's models and graph by name, each with the hash of its own bytes.
+    pub models: Vec<(str, str)> = []
 }
 
 pub shareable service Site {
@@ -32,6 +34,8 @@ pub shareable service Site {
     fn scan_html() -> str
     fn scanned() -> str
     fn body() -> Option<BodyData>
+    /// The path segment `name` is served under: its own hash for a model, else the version.
+    fn version_of(name: str) -> str
 }
 
 pub layer Site.Fixed(settings: Settings): Site {
@@ -45,6 +49,12 @@ pub layer Site.Fixed(settings: Settings): Site {
     fn scan_html() -> str { settings.scan_html.clone() }
     fn scanned() -> str { settings.scanned.clone() }
     fn body() -> Option<BodyData> { settings.body.clone() }
+    fn version_of(name: str) -> str {
+        for (file, hash) in settings.models {
+            if file == name { return hash.clone() }
+        }
+        settings.version.clone()
+    }
 }
 
 /// Every file served under `/assets/`. The build script writes them all into one folder.

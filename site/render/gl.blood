@@ -113,30 +113,6 @@ pub fn upload(mut g: web.GpuBuf, model: scene.Model) {
     }
 }
 
-/// How a layer shows in the X-ray: its turn to be painted (later covers earlier) and its opacity.
-@derive(Copy)
-priv struct Xray {
-    turn: u64
-    alpha: f32
-}
-
-/// By layer name; a layer the body does not have is painted between the lungs and the brain.
-priv fn xray_of(model: scene.Model, layer: u8) -> Xray {
-    let name: str = ""
-    for l in model.layers {
-        if l.id == layer { name = l.name.clone() }
-    }
-    match name {
-        "skeleton" | "bone" => Xray { turn: 0u64, alpha: 0.18 },
-        "lungs" => Xray { turn: 1u64, alpha: 0.28 },
-        "brain" => Xray { turn: 3u64, alpha: 0.55 },
-        "veins" => Xray { turn: 4u64, alpha: 0.75 },
-        "arteries" => Xray { turn: 5u64, alpha: 0.85 },
-        "heart" => Xray { turn: 6u64, alpha: 0.9 },
-        _ => Xray { turn: 2u64, alpha: 0.55 },
-    }
-}
-
 /// The shown meshes in painting order: by layer, then far to near by the middle of their boxes.
 priv fn mesh_order(model: scene.Model, view: scene.View, cam: Camera) -> Vec<u64> {
     let keys: Vec<u64> = []

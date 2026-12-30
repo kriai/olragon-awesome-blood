@@ -23,6 +23,13 @@ pub fn shaded(rgb: u32, k: f32) -> u32 {
     pack(channel(rgb, 16u32) * step, channel(rgb, 8u32) * step, channel(rgb, 0u32) * step)
 }
 
+pub const OPACITY_STEPS: u32 = 10u32
+
+/// Opacity in tenths, so that neighbouring faces share one fill; never fully clear.
+pub fn opacity_step(alpha: f32) -> u32 {
+    std.num.clamp((alpha * 10.0 + 0.5).to_u32(), 1u32, OPACITY_STEPS)
+}
+
 /// A pulmonary artery carries poor blood out of a chamber, a pulmonary vein rich blood out of a lung.
 pub fn vessel_rgb(flow: scene.Flow, e: scene.Edge) -> u32 {
     match e.kind {

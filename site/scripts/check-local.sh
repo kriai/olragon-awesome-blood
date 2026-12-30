@@ -175,6 +175,12 @@ if [ "$ROOT" = .. ]; then
   for f in $(grep -o '/assets/[^"&]*' "$TMP/body.html" | sort -u); do
     curl -s -D - -o /dev/null -H 'Accept-Encoding: br' "$BASE$f" | grep -qi 'immutable' || fail "$f is not immutable"
   done
+  # A model is named by its own bytes, so a release that leaves it alone leaves the copy good.
+  # The island's addresses are in its props, written as hex.
+  MODEL="$(grep -o 'data-bw-props="[0-9a-f]*"' "$TMP/body.html" | cut -d'"' -f2 | xxd -r -p | LC_ALL=C grep -ao '/assets/[0-9a-f]*/body-fine.bmesh' | head -1)"
+  [ -n "$MODEL" ] || fail "/body/editor does not name the fine model"
+  curl -sD - -o /dev/null "$BASE$MODEL" | grep -qi '^cache-control:.*immutable' || fail "$MODEL is not immutable"
+  [ "$(printf %s "$MODEL" | cut -d/ -f3)" != "$(grep -o '/assets/[0-9a-f]*/site.css' "$TMP/body.html" | head -1 | cut -d/ -f3)" ] || fail "$MODEL is named by the release, not by its bytes"
   echo "ok /body and /body/editor"
 else
   [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/body/editor")" = "404" ] || fail "/body/editor on a list without a body"

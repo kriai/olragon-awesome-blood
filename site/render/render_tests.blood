@@ -64,7 +64,8 @@ test "faces are painted far to near and a cap keeps the largest" {
     for i in 1..all.faces.len() {
         let a = all.faces[i - 1u64]
         let b = all.faces[i]
-        assert a.a.z + a.b.z + a.c.z >= b.a.z + b.b.z + b.c.z - 0.01
+        assert a.turn <= b.turn
+        if a.turn == b.turn { assert a.a.z + a.b.z + a.c.z >= b.a.z + b.b.z + b.c.z - 0.01 }
     }
     let few = picture(m, none(), no_blood(), v, 1.0, 20u64)
     assert few.stats.drawn == 20u64
@@ -202,4 +203,17 @@ test "frame times on a 50,000 triangle model" {
     assert s.stats.drawn == SVG_MAX_FACES
     assert cs.drawn > 20000u64
     assert svg_ms < 5000u64 && ascii_ms < 5000u64 && canvas_ms < 5000u64 && upload_ms < 5000u64 && frame_ms < 1000u64
+}
+
+test "every back end paints the heart over the ribs, and the ribs faint" {
+    let model = scene.fixture_model()
+    model.layers[0u64].name = "heart"
+    model.layers[1u64].name = "skeleton"
+    let v = scene.View.front(200u32, 400u32)
+    let pic = picture(model, none(), no_blood(), v, 1.0, 0u64)
+    assert pic.faces[pic.faces.len() - 1u64].rgb == 0xd9b98au32
+    assert pic.faces[0u64].alpha < 0.6 && pic.faces[pic.faces.len() - 1u64].alpha >= 0.9
+    assert svg(model, none(), no_blood(), v, "x").text.contains("fill-opacity=")
+    let html = ascii_html(model, none(), no_blood(), v).text
+    assert html.contains("<span style=\"color:#") && html.split("<span").len() == html.split("</span>").len()
 }

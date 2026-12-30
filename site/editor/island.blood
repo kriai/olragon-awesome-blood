@@ -46,6 +46,12 @@ pub struct State {
     pub live: bool
     pub reduced: bool
     pub load_failed: bool
+    /// The last frame's time, as the page's script measured it; 0 before one.
+    pub frame_ms: u64
+    /// The WebGL context is gone for now.
+    pub lost: bool
+    /// The browser has no WebGL 2, so the canvas draws in its place.
+    pub no_gpu: bool
 }
 
 /// The state holds meshes and is rebuilt from the props, so a snapshot of it is not restored.
@@ -81,6 +87,10 @@ pub enum Msg {
     GotFine(Result<web.Reply, web.FetchErr>)
     GotFlow(Result<web.Reply, web.FetchErr>)
     Retry
+    /// Word from `body-page.js`: "lost", "restored", "nogpu" or "ms <n>".
+    Page(str)
+    /// The context did not come back.
+    GpuGone
 }
 
 priv fn no_model() -> scene.Model { scene.Model { meshes: [], layers: [] } }
@@ -92,7 +102,7 @@ pub fn init(move p: Props) -> State {
         flow_given: "", flow_text: "", flow_error: "",
         blood: scene.Blood { bpm: p.settings.bpm, particles: [], phase: 0.0, rng: SEED },
         ticks: 0u64, frame: "", drawn: 0u64, uploaded: false, dragging: false, at_x: 0.0, at_y: 0.0, live: false, reduced: false,
-        load_failed: false,
+        load_failed: false, frame_ms: 0u64, lost: false, no_gpu: false,
     }
 }
 
@@ -136,7 +146,7 @@ priv fn paint(mut s: State, mut cmds: web.Cmds<Msg>) {
         },
         .Ascii => {
             let bits = apply_parts(mut s.coarse, s.parts)
-            let out = render.ascii(s.coarse, s.flow, s.blood, view_of(s.coarse, s.set, bits, s.blood.phase, COLS, ROWS), false)
+            let out = render.ascii_html(s.coarse, s.flow, s.blood, view_of(s.coarse, s.set, bits, s.blood.phase, COLS, ROWS))
             s.frame = out.text.clone()
             s.drawn = out.stats.drawn
         },
@@ -170,6 +180,13 @@ priv fn paint(mut s: State, mut cmds: web.Cmds<Msg>) {
             cmds.gpu("#body-gl", g.to_vec())
         },
     }
+}
+
+priv fn draw_with(mut s: State, b: Backend) {
+    s.set.backend = if s.no_gpu && b is .Gl { .Canvas } else { b }
+    s.uploaded = false
+    s.lost = false
+    s.frame = ""
 }
 
 priv fn read_model(got: Result<web.Reply, web.FetchErr>) -> Option<scene.Model> {
@@ -235,11 +252,28 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
             }
         },
         .View(b) => {
-            s.set.backend = b
-            s.uploaded = false
-            s.frame = ""
-            if b is .Gl && s.fine.meshes.is_empty() { cmds.fetch("fine", s.fine_url) }
+            draw_with(mut s, b)
+            if s.set.backend is .Gl && s.fine.meshes.is_empty() { cmds.fetch("fine", s.fine_url) }
         },
+        .Page(word) => {
+            if word == "lost" {
+                s.lost = s.set.backend is .Gl
+            } else if word == "restored" {
+                // The new context is empty: send the meshes again.
+                s.lost = false
+                s.uploaded = false
+            } else if word == "nogpu" {
+                s.no_gpu = true
+                if s.set.backend is .Gl { draw_with(mut s, .Canvas) }
+            } else if word.starts_with("ms ") {
+                s.frame_ms = std.num.parse_u64(word.replace("ms ", "")) catch {
+                    std.Malformed { .. } => s.frame_ms,
+                    std.Overflow { .. } => s.frame_ms,
+                }
+                return
+            }
+        },
+        .GpuGone => draw_with(mut s, .Canvas),
         .Look(heart) => { s.set.heart = heart },
         .Zoom(v) => { s.set.zoom = number(v, s.set.zoom, MIN_ZOOM, MAX_ZOOM) },
         .Yaw(v) => { s.set.yaw = number(v, s.set.yaw, -180.0, 180.0) },
@@ -410,7 +444,7 @@ priv fn stage(s: State, mut v: web.View<Msg>) {
             .Ascii => v.el("pre", key: "ascii", class: "text-frame") { v =>
                 v.attr("role", "img")
                 v.attr("aria-label", LABEL)
-                v.text(s.frame)
+                v.html(web.Html.trusted(s.frame))
             },
         }
     }
@@ -432,9 +466,16 @@ priv fn status(s: State, mut v: web.View<Msg>) {
             v.text("A still picture. With JavaScript it moves.")
         } else if !ready(s) {
             v.text("Loading the body")
+        } else if s.lost {
+            v.text("Redrawing")
+        } else if s.no_gpu {
+            v.text("${thousands(s.drawn)} triangles drawn on the canvas, as this browser has no WebGL 2. Drag the body to turn it.")
         } else {
             v.text("${thousands(s.drawn)} triangles drawn. Drag the body to turn it.")
         }
+    }
+    v.p(class: "meter") { v =>
+        if s.frame_ms > 0u64 { v.text("Last frame took ${s.frame_ms} ms.") }
     }
 }
 
@@ -523,6 +564,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     if !s.live { v.after("start", std.time.millis(0i64), .Start) }
     if s.load_failed { v.after("retry", std.time.millis(3000i64), .Retry) }
     // A fired timer is armed again only under another name, so the name alternates.
+    if s.lost { v.after("gpu-wait", std.time.seconds(6i64), .GpuGone) }
     if moving(s) {
         let key = if s.ticks % 2u64 == 0u64 { "tick" } else { "tock" }
         v.after(key, std.time.millis(pace(s.set.backend).to_i64()), .Tick)
@@ -534,6 +576,10 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
         stage(s, mut v)
         status(s, mut v)
         controls(s, mut v)
+        v.el("input", class: "bridge") { v =>
+            v.attr("type", "hidden")
+            v.on(web.INPUT, web.Listen {}) { e => .Some(.Page(e.value.clone())) }
+        }
     }
 }
 
