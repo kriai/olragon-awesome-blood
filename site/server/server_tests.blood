@@ -24,7 +24,7 @@ priv fn how_html(media: bool) -> str needs { std.sys.Fs } {
     let text = std.sys.Fs.read_text("../site.json") ?? ""
     let parsed: Result<siteconf.Config, std.json.Bad> = try { siteconf.parse(text)? }
     let .Some(config) = parsed.ok() else { return "" }
-    let settings = Settings { config: config.clone(), favicon: "", assets_dir: "", media_dir: "", version: "v", entry_count: 0u64 }
+    let settings = Settings { config: config.clone(), favicon: "", assets_dir: "", media_dir: "", version: "v", entry_count: 0u64, tasks: discover.Tasks { tasks: [] }, scan_html: "", scanned: "" }
     provide { Site.Fixed(settings) } { how_page(model.Figures {}, media) }
 }
 

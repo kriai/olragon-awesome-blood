@@ -16,6 +16,7 @@ priv const R_CHANGES: u32 = 111u32
 priv const R_FEED: u32 = 112u32
 priv const R_INDEX: u32 = 113u32
 priv const R_LLMS: u32 = 114u32
+priv const R_SCAN: u32 = 130u32
 
 /// Scripts: this site, the WebAssembly islands and the two analytics services.
 priv const CSP: str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.googletagmanager.com https://analytics.vapp.vn; connect-src 'self' https://analytics.vapp.vn https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.vappcdn.com; font-src 'self' https://fonts.vappcdn.com https://*.vappcdn.com; img-src 'self' data: https:; media-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
@@ -46,7 +47,8 @@ priv fn robots(origin: str) -> str { "User-agent: *\nAllow: /\nSitemap: ${origin
 priv fn sitemap(config: siteconf.Config) -> str {
     let origin = siteconf.origin(config)
     let vitals = if config.instrument == "vitals" { "<url><loc>${origin}/vitals</loc></url>" } else { "" }
-    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>${origin}/</loc></url>${vitals}<url><loc>${origin}/how</loc></url><url><loc>${origin}/changes</loc></url></urlset>\n"
+    let scan = if config.scan is .Some(_) { "<url><loc>${origin}/scan</loc></url>" } else { "" }
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>${origin}/</loc></url>${vitals}<url><loc>${origin}/how</loc></url><url><loc>${origin}/changes</loc></url>${scan}</urlset>\n"
 }
 
 priv fn not_found(req: http.Request) -> http.Response needs { Site } {
@@ -93,6 +95,7 @@ pub layer Routes: http.Exchange needs {
         b.add(.Get, "/", R_HOME)?
         b.add(.Get, "/vitals", R_VITALS)?
         b.add(.Get, "/how", R_HOW)?
+        b.add(.Get, "/scan", R_SCAN)?
         b.add_stream(.Get, "/events", R_EVENTS)?
         b.add(.Get, "/live.json", R_LIVE)?
         b.add(.Get, "/healthz", R_HEALTH)?
@@ -115,12 +118,17 @@ pub layer Routes: http.Exchange needs {
         }
         let id = meta.route_id
         if id == R_HOME {
-            let signals = FeedData.read().signals.clone()
-            let f = finding(std.text.from_utf8_lossy(req.query()), move signals, siteconf.share_label(Site.config()))
-            return .Reply(html(req, 200u16, home_page(History.snapshot(), f)))
+            // One read per request: the jobs rewrite these files while the server runs.
+            let source = FeedData.read()
+            let tasks = Site.tasks()
+            let signals = source.signals.clone()
+            let f = finding(std.text.from_utf8_lossy(req.query()), tasks, move signals, siteconf.share_label(Site.config()))
+            let top = discover.render_top(source.catalog, tasks, f.signals, f.query.task, ui.is_flat(f.query))
+            return .Reply(html(req, 200u16, home_page(History.snapshot(), f, top)))
         }
         if id == R_VITALS && Site.config().instrument == "vitals" { return .Reply(html(req, 200u16, vitals_page(current()))) }
         if id == R_HOW { return .Reply(html(req, 200u16, how_response())) }
+        if id == R_SCAN && !Site.scan_html().is_empty() { return .Reply(html(req, 200u16, scan_page())) }
         if id == R_EVENTS {
             let out = web.http.sse_subscribe(meta.conn_id, TOPIC, 15000u64)
             if out is .Sse { .. } {

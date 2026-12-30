@@ -30,8 +30,10 @@ print(d)' "$ROOT/site.json" "$1"; }
 ORIGIN="https://$(field domain)"
 INSTRUMENT=$(field instrument)
 COUNTED=$(field analytics.vapp)
+SCAN=$(field scan)
 PAGES="/ /how"
 [ "$INSTRUMENT" = none ] || PAGES="/ /vitals /how"
+[ -z "$SCAN" ] || PAGES="$PAGES /scan"
 cleanup() {
   [ -z "$PID" ] || kill "$PID" 2>/dev/null || true
   rm -rf "$TMP"
@@ -105,6 +107,25 @@ else
 fi
 grep -q 'href="/how"' "$TMP/home.html" || fail "/ does not link /how"
 echo "ok /how has the numbers and the pieces"
+
+if [ -n "$SCAN" ]; then
+  grep -q 'href="/scan"' "$TMP/home.html" || fail "/ does not link /scan"
+  curl -s "$BASE/scan" | grep -q 'not read by us yet' || fail "/scan does not say its rows are unread"
+  echo "ok /scan says its rows are unread"
+else
+  ! grep -q 'href="/scan"' "$TMP/home.html" || fail "/ links a /scan that is not there"
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/scan")" = "404" ] || fail "/scan answers without a scan"
+fi
+if [ -f "$ROOT/data/tasks.json" ]; then
+  grep -q 'href="/?task=learn"' "$TMP/home.html" || fail "no task links on /"
+  curl -s "$BASE/?task=learn" >"$TMP/task.html"
+  grep -q 'class="entries results"' "$TMP/task.html" || fail "/?task= is not a flat list"
+  grep -q 'aria-current="true">Learn Blood<' "$TMP/task.html" || fail "/?task= does not mark its task"
+  ! grep -q 'class="rising"' "$TMP/task.html" || fail "a filtered page shows the rising list"
+  echo "ok / has the tasks"
+else
+  ! grep -q 'class="tasks"' "$TMP/home.html" || fail "/ draws an empty task row"
+fi
 
 curl -s "$BASE/live.json" | python3 -I -c 'import json,sys; d=json.load(sys.stdin); assert d["now"] and d["ring"]; print("ok /live.json, ring of", len(d["ring"]))' || fail "/live.json"
 

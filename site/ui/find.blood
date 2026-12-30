@@ -28,6 +28,11 @@ pub struct Query {
     /// Only projects pushed in the last `QUIET_DAYS` days.
     pub active: bool = false
     pub hide_archived: bool = false
+    /// Id of the task to show the entries of; empty for all.
+    pub task: str = ""
+    /// The keys of that task's entries, "owner/name" or "owner/name/path". Not in the address:
+    /// the server fills it from the task.
+    pub only: Vec<str> = []
 }
 
 /// What a row can be found by.
@@ -57,12 +62,14 @@ pub fn parse_query(raw: str) -> Query {
     }
     let active = (form.get("active") ?? "") == "1"
     let hide_archived = (form.get("archived") ?? "") == "0"
-    Query { q, sort, active, hide_archived }
+    let task = (form.get("task") ?? "").clone()
+    Query { q, sort, active, hide_archived, task }
 }
 
 /// The parameters that differ from the default, in a fixed order.
 priv fn params(q: Query) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = []
+    if !q.task.is_empty() { out.push(("task", q.task.clone())) }
     if !q.q.is_empty() { out.push(("q", q.q.clone())) }
     if q.sort != .Ours { out.push(("sort", sort_value(q.sort))) }
     if q.active { out.push(("active", "1")) }
@@ -122,6 +129,10 @@ priv fn has_words(item: Item, words: [str]) -> bool {
     true
 }
 
+priv fn key_of(item: Item) -> str {
+    if item.path.is_empty() { item.repo.clone() } else { "${item.repo}/${item.path}" }
+}
+
 /// What a sorted list is ordered by; larger comes first. `.None` goes last.
 priv fn rank(signal: Option<model.Signal>, sort: Sort) -> Option<i64> {
     let .Some(s) = signal else { return .None }
@@ -140,6 +151,7 @@ pub fn pick(items: [Item], signals: model.Signals, q: Query, today: i64) -> Vec<
     let words = lower(q.q).split(" ")
     let keys: Vec<(i64, bool, u64)> = []
     for i in 0..items.len() {
+        if !q.task.is_empty() && !q.only.contains(key_of(items[i])) { continue }
         if !has_words(items[i], words) { continue }
         let signal = signal_of(signals, items[i].repo)
         if q.hide_archived && signal is .Some(s) && s.archived { continue }
@@ -208,7 +220,13 @@ priv fn control(label: str, to: Query, on: bool, mut v: web.View<web.Empty>) {
 }
 
 priv fn sort_control(label: str, sort: Sort, q: Query, mut v: web.View<web.Empty>) {
-    control(label, Query { q: q.q.clone(), sort, active: q.active, hide_archived: q.hide_archived }, q.sort == sort, mut v)
+    let to = changed(q, sort, q.active, q.hide_archived)
+    control(label, to, q.sort == sort, mut v)
+}
+
+/// The same words and task with another sort or filter.
+priv fn changed(q: Query, sort: Sort, active: bool, hide_archived: bool) -> Query {
+    Query { q: q.q.clone(), sort, active, hide_archived, task: q.task.clone(), only: q.only.clone() }
 }
 
 priv fn controls(q: Query, mut v: web.View<web.Empty>) {
@@ -221,8 +239,10 @@ priv fn controls(q: Query, mut v: web.View<web.Empty>) {
     }
     v.p(class: "find-controls") { v =>
         v.span { v => v.text("Show only") }
-        control("pushed in the last year", Query { q: q.q.clone(), sort: q.sort, active: !q.active, hide_archived: q.hide_archived }, q.active, mut v)
-        control("not archived", Query { q: q.q.clone(), sort: q.sort, active: q.active, hide_archived: !q.hide_archived }, q.hide_archived, mut v)
+        let by_age = changed(q, q.sort, !q.active, q.hide_archived)
+        control("pushed in the last year", by_age, q.active, mut v)
+        let by_archived = changed(q, q.sort, q.active, !q.hide_archived)
+        control("not archived", by_archived, q.hide_archived, mut v)
     }
 }
 

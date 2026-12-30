@@ -1,0 +1,13 @@
+/// The other ways into the list: tasks a reader has, repositories gaining stars, and the
+/// unread ones a code search found.
+Package {
+    name: "discover"
+    src: "."
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "84b98590412bd3a321cf437b4eb7f6838eec04ff", path: "pkg/web" } }
+        Dep { name: "model" }
+        Dep { name: "catalog" }
+    ]
+}

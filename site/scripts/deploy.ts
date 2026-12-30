@@ -50,6 +50,8 @@ for (const f of ["awesome-blood", "awesome-blood-media"]) await Bun.write(`${out
 for (const f of ["server", "media", "awesome-blood", "awesome-blood-media"]) chmodSync(`${out}/${f}`, 0o755);
 await Bun.write(`${out}/site.json`, Bun.file(`${src}/site.json`));
 await Bun.write(`${out}/data/entries.json`, Bun.file(`${src}/data/entries.json`));
+await Bun.write(`${out}/data/tasks.json`, Bun.file(`${src}/data/tasks.json`));
+await Bun.write(`${out}/data/scan.json`, Bun.file(`${clean}data/scan.json`));
 // The signals job's output is not committed: ship the last one read on this machine.
 const signals = Bun.file(`${site}data/signals.json`);
 if (await signals.exists()) {

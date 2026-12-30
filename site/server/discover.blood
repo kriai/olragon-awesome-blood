@@ -1,0 +1,64 @@
+/// Tasks and /scan: read once at start, as the list is.
+namespace awesome_blood.server
+
+/// What the pages take in: the tasks, and the rows of /scan.
+struct Discovered {
+    tasks: discover.Tasks
+    scan: str
+    scanned: str
+}
+
+/// The first of the two places that holds the file: a release keeps it in data/, the repository
+/// in site/data/. Empty when neither has it.
+priv fn read_data(root: str, name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let shipped = "${root}/data/${name}"
+    if std.sys.Fs.exists(shipped)? { return std.sys.Fs.read_text(shipped)? }
+    let built = "${root}/site/data/${name}"
+    if std.sys.Fs.exists(built)? { return std.sys.Fs.read_text(built)? }
+    ""
+}
+
+/// A list without tasks has no tasks.json; one without a `scan` in site.json has no /scan.
+priv fn load_discover(root: str, config: siteconf.Config) -> Discovered needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let listed = read_data(root, "tasks.json")?
+    let tasks = if listed.is_empty() { discover.Tasks { tasks: [] } } else { discover.parse_tasks(listed)? }
+    let found = if config.scan is .Some(_) { read_data(root, "scan.json")? } else { "" }
+    if found.is_empty() { return Discovered { tasks: move tasks, scan: "", scanned: "" } }
+    let scan = discover.parse_scan(found)?
+    let on = discover.Listed { share: siteconf.share_label(config), issues: siteconf.issues_url(config) }
+    Discovered { tasks: move tasks, scan: discover.render_found(scan, on), scanned: discover.long_day(scan.scanned) }
+}
+
+/// What the found repositories have in common, as the scan looked for it.
+priv fn scan_has(config: siteconf.Config) -> str {
+    if config.scan is .Some(s) { return s.what.clone() }
+    ""
+}
+
+priv fn scan_body(config: siteconf.Config, rows: str, scanned: str, mut v: web.View<web.Empty>) {
+    let what = scan_has(config)
+    let share = siteconf.share_label(config)
+    let floor = if share.is_empty() { "" } else { " where at least a fifth of the code is ${share}" }
+    v.main_el(class: "scan") { v =>
+        v.p(class: "back") { v => v.link("/") { v => v.text(config.name) } }
+        v.h1 { v => v.text("Found by scan") }
+        v.p(class: "lead") { v => v.text("Repos with ${what}${floor}, not read by us yet. Found on ${scanned}, most stars first.") }
+        v.html(web.Html.trusted(rows))
+    }
+    footer(config, mut v)
+}
+
+pub fn scan_page() -> str needs { Site } {
+    let rows = Site.scan_html()
+    let scanned = Site.scanned()
+    let config = Site.config()
+    let share = siteconf.share_label(config)
+    let rest = if share.is_empty() { "are not on the list yet" } else { "are at least a fifth ${share} and not on the list yet" }
+    let meta = PageMeta {
+        title: "Found by scan: ${config.name}",
+        description: "Repos with ${scan_has(config)} that ${rest}.",
+        path: "/scan",
+        island: false,
+    }
+    document(Site.version(), meta) { v => scan_body(config, rows, scanned, mut v) }
+}

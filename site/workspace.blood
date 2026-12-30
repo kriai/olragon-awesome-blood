@@ -1,4 +1,4 @@
-/// awesome-blood.olragon.com: the list, and the live vitals of the machine that serves it.
+/// The list of site.json, and the live vitals of the machine that serves it.
 Workspace {
     toolchain: "0.0.26"
     members: [
@@ -8,6 +8,7 @@ Workspace {
         "manifest",
         "media",
         "feeds",
+        "discover",
         "ui",
         "wasm",
         "vitals",

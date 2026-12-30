@@ -84,6 +84,7 @@ priv fn footer(config: siteconf.Config, mut v: web.View<web.Empty>) {
         v.p(class: "footer-links") { v =>
             v.link("/how") { v => v.text("How this site works") }
             v.link("/changes") { v => v.text("What changed") }
+            if config.scan is .Some(_) { v.link("/scan") { v => v.text("Found by scan") } }
             v.link(siteconf.source_url(config)) { v => v.text("Source on GitHub") }
             v.link(siteconf.contributing_url(config)) { v => v.text("Add a project") }
             v.link("https://creativecommons.org/publicdomain/zero/1.0/") { v => v.text("CC0") }
@@ -111,11 +112,11 @@ priv fn home_body(config: siteconf.Config, snap: model.Snapshot, wasm: str, coun
     footer(config, mut v)
 }
 
-pub fn home_page(snap: model.Snapshot, f: Finding) -> str needs { Site, Listing, std.sys.Clock } {
+pub fn home_page(snap: model.Snapshot, f: Finding, top: str) -> str needs { Site, Listing, std.sys.Clock } {
     let version = Site.version()
     let wasm = asset_url(version, "island.wasm")
     let count = Site.entry_count()
-    let list = "${checked_note(f.signals.checked)}${Listing.html(f)}"
+    let list = "${checked_note(f.signals.checked)}${top}${Listing.html(f)}"
     let config = Site.config()
     let meta = PageMeta {
         title: "${config.name}: ${config.wording.title}",

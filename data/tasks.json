@@ -1,0 +1,12 @@
+{
+  "tasks": [
+    {"id":"learn","label":"Learn Blood","entries":["anomalyco/blood","anomalyco/blood/docs/guide","anomalyco/blood/examples","anomalyco/blood/skills/blood"]},
+    {"id":"editor","label":"Set up your editor","entries":["anomalyco/tree-sitter-blood","anomalyco/blood-textmate","anomalyco/blood/editors/textmate","anomalyco/blood/editors/nvim","anomalyco/blood/editors/zed","anomalyco/blood/editors/sublime"]},
+    {"id":"web","label":"Serve a website or API","entries":["anomalyco/blood-web","anomalyco/blood/pkg/http","simonepelosi/pulse","anomalyco/blood/pkg/sql"]},
+    {"id":"cli","label":"Write a command-line tool","entries":["anomalyco/blood/examples","anomalyco/blood/pkg/tui","anomalyco/blood/apps/bgrep","anomalyco/blood/apps/bfd","tobi/try-blood"]},
+    {"id":"desktop","label":"Build a desktop app","entries":["anomalyco/blood/pkg/ui","zomlit/plasma-ui","s-kris/transfuse","anomalyco/switchblade"]},
+    {"id":"ai","label":"Build with AI models and agents","entries":["anomalyco/blood/pkg/mcp","anomalyco/blood/skills/blood","GatienBoquet/vein","nanocodexyz/nanocode-blood","blackgirlbytes/blood-lang-deepgram","forktheseguys/blood-stt","kasperjunge/bloodgpt","Zozi96/spoor"]},
+    {"id":"data","label":"Store and query data","entries":["anomalyco/blood/pkg/sql","0xkernveil/BloodDB","ryogrid/SimpleDB_Blood","mtoranzo/blood-multisql","mr-karan/blood-raft"]},
+    {"id":"games","label":"Make a game or 3D scene","entries":["jonathanperis/fletch","96Ems/SANG","tuancookiez-hub/bone-engine","sacenox/droplets","johnnygreco/the-cavern","orderandchaos-mkII/deluge-blood"]}
+  ]
+}

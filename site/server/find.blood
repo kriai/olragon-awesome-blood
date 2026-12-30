@@ -10,9 +10,13 @@ pub struct Finding {
     pub share: str = ""
 }
 
-pub fn finding(raw_query: str, move signals: model.Signals, share: str) -> Finding needs { std.sys.Clock } {
+pub fn finding(raw_query: str, tasks: discover.Tasks, move signals: model.Signals, share: str) -> Finding needs { std.sys.Clock } {
+    let query = ui.parse_query(raw_query)
+    query.only = discover.task_entries(tasks, query.task)
+    // An unknown task shows the whole list, not an empty one.
+    if query.only.is_empty() { query.task = "" }
     Finding {
-        query: ui.parse_query(raw_query),
+        query: move query,
         signals: move signals,
         share: share.clone(),
         today: std.time.days_from_civil(std.time.utc(std.sys.Clock.wall()).date),

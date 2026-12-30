@@ -1,0 +1,72 @@
+namespace discover
+
+priv fn point(day: str, stars: u64) -> model.StarPoint { model.StarPoint { day: day.clone(), stars } }
+
+priv fn history(repo: str, move points: Vec<model.StarPoint>) -> model.StarHistory {
+    model.StarHistory { repo: repo.clone(), points: move points }
+}
+
+test "task_entries: the keys of one task, and nothing for an unknown one" {
+    let t = parse_tasks(r#"{"tasks":[{"id":"a","label":"A","entries":["o/r","o/r/x/y"]}]}"#)?
+    assert task_entries(t, "a").len() == 2u64
+    assert task_entries(t, "a")[1u64] == "o/r/x/y"
+    assert task_entries(t, "b").is_empty()
+    assert entry_key(catalog.Entry { section: "s", repo: "o/r", path: "x/y", desc: "d" }) == "o/r/x/y"
+    assert entry_key(catalog.Entry { section: "s", repo: "o/r", desc: "d" }) == "o/r"
+}
+
+test "data/tasks.json: 6 to 8 tasks, and every key is an entry" {
+    provide { std.sys.Host } {
+        let t = parse_tasks(std.sys.Fs.read_text("../data/tasks.json")?)?
+        let c = catalog.parse_catalog(std.sys.Fs.read_text("../data/entries.json")?)?
+        assert t.tasks.len() >= 6u64 && t.tasks.len() <= 8u64
+        let keys: Vec<str> = []
+        for i in 0..c.entries.len() { keys.push(entry_key(c.entries[i])) }
+        for i in 0..t.tasks.len() {
+            assert !t.tasks[i].entries.is_empty()
+            for j in 0..t.tasks[i].entries.len() {
+                assert keys.contains(t.tasks[i].entries[j].clone())
+            }
+        }
+    }
+}
+
+test "trending: five best gains of the last week, listed repositories only" {
+    let h: Vec<model.StarHistory> = []
+    h.push(history("o/one-point", [point("2026-12-30", 500u64)]))
+    h.push(history("o/old", [point("2026-12-01", 1u64), point("2026-12-30", 90u64)]))
+    h.push(history("o/lost", [point("2026-12-29", 10u64), point("2026-12-30", 9u64)]))
+    h.push(history("o/unlisted", [point("2026-12-29", 0u64), point("2026-12-30", 999u64)]))
+    h.push(history("o/a", [point("2026-12-23", 10u64), point("2026-12-30", 13u64)]))
+    h.push(history("o/b", [point("2026-12-24", 10u64), point("2026-12-30", 30u64)]))
+    h.push(history("o/c", [point("2026-12-28", 10u64), point("2026-12-30", 13u64)]))
+    h.push(history("o/d", [point("2026-12-28", 10u64), point("2026-12-30", 15u64)]))
+    h.push(history("o/e", [point("2026-12-28", 10u64), point("2026-12-30", 11u64)]))
+    h.push(history("o/f", [point("2026-12-28", 10u64), point("2026-12-30", 17u64)]))
+    let listed: Vec<str> = ["o/one-point", "o/old", "o/lost", "o/a", "o/b", "o/c", "o/d", "o/e", "o/f"]
+    let top = trending(model.Signals { history: move h }, listed.view_of())
+    assert top.len() == 5u64
+    assert top[0u64].repo == "o/b"
+    assert top[0u64].gained == 20u64
+    assert top[1u64].repo == "o/f"
+    assert top[2u64].repo == "o/d"
+    assert top[3u64].repo == "o/a"
+    assert top[4u64].repo == "o/c"
+}
+
+test "trending is empty without history" {
+    let listed: Vec<str> = ["o/a"]
+    assert trending(model.Signals {}, listed.view_of()).is_empty()
+}
+
+test "suggest link, percent encoding and the scan day" {
+    assert url_encode("a b/c&d") == "a%20b%2Fc%26d"
+    assert suggest_url("https://x.test/new", "o/r").starts_with("https://x.test/new?title=Add%20o%2Fr&body=Repository")
+    assert long_day("2026-12-30") == "30 Dec 2026"
+    assert long_day("2027-01-05") == "5 Jan 2027"
+    assert long_day("soon") == "soon"
+    let s = parse_scan(r#"{"scanned":"2026-12-30","repos":[{"repo":"o/r","stars":1,"pushed":"","desc":"<b>"}]}"#)?
+    let html = render_found(s, Listed { share: "Blood", issues: "https://x.test/new" })
+    assert html.contains("1 star<")
+    assert !html.contains("<b>")
+}

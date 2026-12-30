@@ -12,6 +12,11 @@ pub struct Settings {
     /// Content hash of those files, so they can be cached forever.
     pub version: str
     pub entry_count: u64
+    /// data/tasks.json: the row above the list and `?task=`.
+    pub tasks: discover.Tasks
+    /// The rows of /scan; empty without a scan.
+    pub scan_html: str
+    pub scanned: str
 }
 
 pub shareable service Site {
@@ -21,6 +26,9 @@ pub shareable service Site {
     fn media_dir() -> str
     fn version() -> str
     fn entry_count() -> u64
+    fn tasks() -> discover.Tasks
+    fn scan_html() -> str
+    fn scanned() -> str
 }
 
 pub layer Site.Fixed(settings: Settings): Site {
@@ -30,6 +38,9 @@ pub layer Site.Fixed(settings: Settings): Site {
     fn media_dir() -> str { settings.media_dir.clone() }
     fn version() -> str { settings.version.clone() }
     fn entry_count() -> u64 { settings.entry_count }
+    fn tasks() -> discover.Tasks { settings.tasks.clone() }
+    fn scan_html() -> str { settings.scan_html.clone() }
+    fn scanned() -> str { settings.scanned.clone() }
 }
 
 /// Every file served under `/assets/`. The build script writes them all into one folder.

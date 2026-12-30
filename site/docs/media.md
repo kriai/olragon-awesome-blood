@@ -31,7 +31,7 @@ replaced in one move after every entry, and the server notices within a second.
 
 ## What the job does
 
-- One request a second to a host, as `awesome-blood-media/1 (+https://awesome-blood.olragon.com/how)`.
+- One request a second to a host, as `<short name>-media/1 (+https://<domain>/how)`.
 - README pictures and videos; badges, SVG files and pictures under 200 by 100 are left out. Images up to
   5 MB, videos up to 20 MB, six pictures an entry.
 - Pictures are at most 1280 wide, saved as lossless WebP or JPEG, whichever is smaller. Animated GIFs are

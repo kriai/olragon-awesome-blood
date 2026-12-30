@@ -1,5 +1,14 @@
 namespace ui
 
+test "?task= is in the address and keeps only the task's entries" {
+    let q = parse_query("task=web")
+    assert query_href(q) == "/?task=web"
+    assert is_flat(q)
+    q.only = ["o/a", "o/b/x"]
+    let items: Vec<Item> = [Item { repo: "o/a" }, Item { repo: "o/b" }, Item { repo: "o/b", path: "x" }]
+    assert pick(items, model.Signals {}, q, 0i64) == [0u64, 2u64]
+}
+
 priv fn items() -> Vec<Item> {
     [
         Item { repo: "a/server", name: "server", desc: "An HTTP server", section: "Web" },
