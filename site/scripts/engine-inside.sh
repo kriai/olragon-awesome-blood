@@ -2,8 +2,7 @@
 # Inside the test container: starts the engine as production would, runs one tool against it, reads the cgroup.
 #   engine-inside.sh media <data file>   |   engine-inside.sh probe <url | post:id>
 rm -rf /tmp/out /tmp/profile; mkdir -p /tmp/out /tmp/profile
-# The group this script runs in: "/" inside a container, the scope's own inside the VM.
-cg=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
+cg=/sys/fs/cgroup
 t0=$(date +%s%N)
 CDP_PORT=9222 PROFILE_DIR=/tmp/profile /srv/engine/start >/tmp/out/engine.log 2>&1 &
 engine=$!
@@ -14,7 +13,6 @@ done
 t1=$(date +%s%N)
 echo "ready_ms $(( (t1-t0)/1000000 ))"
 echo "idle_peak_bytes $(cat $cg/memory.peak)"
-if [ "$1" = serve ]; then wait $engine; exit; fi
 # memory.peak stops at the limit, so the unreclaimable part (anon + shmem) is sampled beside it.
 (max=0; while :; do
    now=$(awk '$1=="anon"||$1=="shmem"{s+=$2} END{printf "%d",s}' $cg/memory.stat)

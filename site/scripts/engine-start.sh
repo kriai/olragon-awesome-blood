@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installed as /srv/awesome-blood/engine/current/start, beside the zane-browser binary.
 # Runs in the foreground with CDP on 127.0.0.1:$CDP_PORT and the profile in $PROFILE_DIR.
-# ENGINE_MODE replaces the two mode flags (engine-check.sh uses it where the cage cannot be built).
+# ENGINE_MODE replaces the two mode flags (engine-compat.sh uses it where the cage cannot be built).
 set -eu
 : "${CDP_PORT:?CDP_PORT is not set}" "${PROFILE_DIR:?PROFILE_DIR is not set}"
 here=$(dirname "$(readlink -f "$0")")
