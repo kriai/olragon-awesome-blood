@@ -5,6 +5,8 @@
 # 160 MB of swap), runs the media job against it, and prints the cgroup's peak and the exit codes.
 # Exit 0: the cage stands, every picture was taken and nothing was killed for memory.
 # It cannot tell a wrong picture from a right one: look at the files it names.
+# On the live server set ENGINE_USER=awesome-media: the firewall lets only that user reach the web.
+# This runs in a bare group, not in the service's own sandbox, so a pass here is not yet a pass there.
 #   ENGINE_DIR, MEDIA (the media binary), SITE_JSON, ENGINE_USER, CDP_PORT and ENGINE_MODE replace the defaults.
 set -u
 engine=${ENGINE_DIR:-/srv/awesome-blood/engine/current}
