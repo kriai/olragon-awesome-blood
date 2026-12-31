@@ -46,6 +46,7 @@ const start = performance.now();
 const { targetId } = await call("Target.createTarget", { url: "about:blank" });
 session = (await call("Target.attachToTarget", { targetId, flatten: true })).sessionId;
 await call("Page.enable");
+await call("Emulation.setScrollbarsHidden", { hidden: true });
 if (what.startsWith("post:")) {
   await metrics(2);
   await load(`https://platform.twitter.com/embed/Tweet.html?id=${what.slice(5)}&theme=dark&dnt=true`);

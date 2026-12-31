@@ -40,6 +40,11 @@ priv fn viewport(mut c: Cdp, scale: u64) needs { std.sys.Net, std.sys.Poll, std.
     let _ = cdp_call(mut c, "Emulation.setDeviceMetricsOverride", "{\"width\":1280,\"height\":800,\"deviceScaleFactor\":${scale},\"mobile\":false}")?
 }
 
+/// Without this a page taller than the window is drawn with a scrollbar on its right.
+priv fn hide_scrollbars(mut c: Cdp) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } fails { CdpError } {
+    let _ = cdp_call(mut c, "Emulation.setScrollbarsHidden", "{\"hidden\":true}")?
+}
+
 priv fn capture(mut c: Cdp, params: str) -> Vec<u8> needs {
     std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random
 } fails { CdpError } {
@@ -130,6 +135,7 @@ priv fn in_new_tab(endpoint: str, url: str, is_post: bool) -> Result<SiteImages,
         let attached = cdp_call(mut c, "Target.attachToTarget", "{\"targetId\":${std.json.encode(target)},\"flatten\":true}")?
         c.session = result_text(attached, "sessionId")
         let _ = cdp_call(mut c, "Page.enable", "{}")?
+        hide_scrollbars(mut c)?
         if is_post {
             SiteImages { once: post_picture(mut c, url)?, twice: Vec.new() }
         } else {
